@@ -2,6 +2,13 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.1
+
+### Visual & Brand Polish
+
+- **New Origami Wave Wing Icon**: Replaced the app icon, Windows `.ico`, Start button, Settings header, Welcome screen, and social banner with the faceted translucent **Origami Wave Wing** mark (pure transparent silhouette, zero box).
+- **4-Theme Website**: Launched the Shubz World Neo-Editorial product website at `https://theshubzworld.github.io/Mizu/`.
+
 ## 1.0.0
 
 First standalone release of **Mizu** — a native Rust liquid-glass dock and living desktop shell for Windows 11, built on Smooth 0.7.1.
