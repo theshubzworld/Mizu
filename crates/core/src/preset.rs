@@ -195,6 +195,7 @@ pub struct SavedSetup {
 }
 
 /// Result of auto-detecting and security-verifying an imported file or clipboard snippet.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, PartialEq)]
 pub enum ImportPayload {
     Preset(SharePreset),

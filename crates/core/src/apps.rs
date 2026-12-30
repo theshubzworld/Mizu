@@ -239,10 +239,7 @@ pub fn is_junk(a: AppInfo<'_>) -> bool {
         return true;
     }
     let exe = target_filename(a.target).to_ascii_lowercase();
-    if !exe.is_empty() && (!exe.contains('.') || JUNK_TARGET_EXE.contains(&exe.as_str()) || [".bat", ".cmd", ".vbs", ".ps1", ".msc", ".cpl"].iter().any(|e| exe.ends_with(e))) {
-        return true;
-    }
-    false
+    !exe.is_empty() && (!exe.contains('.') || JUNK_TARGET_EXE.contains(&exe.as_str()) || [".bat", ".cmd", ".vbs", ".ps1", ".msc", ".cpl"].iter().any(|e| exe.ends_with(e)))
 }
 
 /// Whether this Start Menu item is unwanted clutter for the main `Apps` grid
@@ -260,10 +257,7 @@ pub fn is_clutter(a: AppInfo<'_>) -> bool {
         return true;
     }
     // Non-removable Windows/system items are kept out of Apps unless they are everyday apps users launch.
-    if matches!(a.remove, Remove::No) && !is_system_keep(&name, a.id) {
-        return true;
-    }
-    false
+    matches!(a.remove, Remove::No) && !is_system_keep(&name, a.id)
 }
 
 /// Whether this item belongs in the dedicated `System` tab (Windows built-in apps & admin tools).
