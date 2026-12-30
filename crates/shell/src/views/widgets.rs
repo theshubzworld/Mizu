@@ -890,14 +890,17 @@ pub fn body(ui: &mut Ui, w: &What) {
     }
     match st.wall_tab {
         WallTab::Themes => {
+            let first = ui.out.spots.len();
             for chunk in ThemePreset::ALL.chunks(4) {
                 let row = a.cut_top(84.0);
                 for (&preset, cell) in chunk.iter().zip(row.columns(4, 8.0)) {
                     super::settings::draw_theme_card(ui, preset, cell.inset(0.0, 4.0));
                 }
             }
+            ui.gallery(first, 1.6);
         }
         WallTab::Wallpapers => {
+            let first = ui.out.spots.len();
             for chunk in LivingWall::ALL.chunks(4) {
                 let row = a.cut_top(84.0);
                 for (&kind, cell) in chunk.iter().zip(row.columns(4, 8.0)) {
@@ -905,6 +908,7 @@ pub fn body(ui: &mut Ui, w: &What) {
                     super::settings::draw_wall_card(ui, kind, label, cell.inset(0.0, 4.0));
                 }
             }
+            ui.gallery(first, 1.6);
             a.cut_top(10.0);
             let cfg = &st.cfg.desktop;
             let c = ui.c;

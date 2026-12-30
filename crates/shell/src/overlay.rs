@@ -210,6 +210,20 @@ fn ask_again(tries: &mut u8, lost: bool) -> bool {
     lost && *tries <= STRIP_TRIES
 }
 
+/// Trace the inward-facing rim, including its two rounded corners. Positions and
+/// radius are physical pixels in the overlay, independent of reading direction.
+fn rim_point(edge: Edge, shape: Shape, pointer: (f32, f32)) -> (f32, f32) {
+    let r = shape.rect;
+    let (start, across) = edge.turn((r.x, r.y));
+    let (length, depth) = edge.turn((r.w, r.h));
+    let radius = shape.radius.clamp(0.0, length.min(depth).max(0.0) * 0.5);
+    let along = (edge.turn(pointer).0 - start).clamp(0.0, length.max(0.0));
+    let dx = (radius - along.min(length - along)).max(0.0);
+    let inset = radius - (radius * radius - dx * dx).max(0.0).sqrt();
+    let rim = if matches!(edge, Edge::Bottom | Edge::Right) { inset } else { depth - inset };
+    edge.turn((start + along, across + rim))
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -240,6 +254,7 @@ pub struct Overlay {
     style: GlassStyle,
     wall: Option<Layer>,
     lens: Lens,
+    lit: Option<Island>,
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
@@ -342,6 +357,7 @@ impl Overlay {
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, Self::shadow(st), edge.inward(-1.0))?,
             wall: None,
             lens: Lens::new(gfx)?,
+            lit: None,
             thumbs: Thumbs::new(show),
             thumbs_at: None,
             thumbs_for: vec![],
@@ -691,6 +707,7 @@ impl Overlay {
                         // It is raised in any case: when painting is tried again, it counts as open already.
                         let painted = s.update(&cx, &what, *r, dirty, spring);
                         if opens || held {
+                            s.glass.dim_reflection(motion.content_out())?;
                             s.glass.lift((0.0, 0.0), motion.feedback())?;
                             // Panels lie above the other islands.
                             if let Some((_, c)) = self.carriers.iter().find(|c| c.0 == *i) {
@@ -1217,16 +1234,35 @@ impl Overlay {
         self.island(Island::Pill).unwrap_or_else(|| self.edge.place((self.ctx.w, self.ctx.h), nothing))
     }
 
-    /// The pointer is over the apps, there on the screen in units of the interface, or no longer.
-    pub fn magnify(&self, at: Option<(f32, f32)>, motion: Motion) {
-        if let Some(at) = at {
-            self.lens_to(at);
+    /// Always follow the pointer, even on the first event in a new icon's slot.
+    pub fn track_bar(&mut self, st: &State, motion: Motion, hit: Option<(Island, (f32, f32))>) {
+        let hit = hit.filter(|(i, _)| !motion.reduced && self.surface(Slot::Bar(*i)).is_some_and(|s| s.what == What::Island(*i)));
+        let full = !st.saving() && st.pal.edge.is_none();
+        let apps = hit.filter(|(i, _)| *i == Island::Apps && st.cfg.bar.magnify);
+        if let Some((_, (x, y))) = apps {
+            let r = self.island(Island::Apps).unwrap_or_default();
+            let recovery = if full { motion.lens_recovery() } else { Duration::ZERO };
+            let _ = self.lens.follow(self.edge.turn((x - r.x, y - r.y)).0 * self.scale, self.scale, recovery);
         }
-        let _ = self.lens.strength(at.is_some() as u8 as f32, motion.popover());
-    }
-    pub fn lens_to(&self, (x, y): (f32, f32)) {
-        let r = self.island(Island::Apps).unwrap_or_default();
-        let _ = self.lens.follow(self.edge.turn((x - r.x, y - r.y)).0 * self.scale);
+        let _ = self.lens.strength(apps.is_some() as u8 as f32, motion.popover());
+
+        let light = hit.filter(|_| full && !matches!(self.style.backdrop, Backdrop::Solid) && self.style.fill_alpha.is_none_or(|a| a > 0.01));
+        let next = light.map(|(i, _)| i);
+        if let Some(old) = self.lit.filter(|old| Some(*old) != next) {
+            if let Some(s) = self.surface(Slot::Bar(old)) {
+                let _ = s.glass.dim_reflection(motion.content_out());
+            }
+            if let Some(band) = &self.band {
+                let _ = band.dim_reflection(motion.content_out());
+            }
+        }
+        self.lit = next;
+        let Some((i, (x, y))) = light else { return };
+        let Some(s) = self.surface(Slot::Bar(i)) else { return };
+        let glass = if self.whole(st) && self.edge.turn((s.rect.w, s.rect.h)).1 <= views::bar::PILL_H { self.band.as_ref().unwrap_or(&s.glass) } else { &s.glass };
+        let at = rim_point(self.edge, glass.target(), (x * self.scale, y * self.scale));
+        let tint = self.style.rim_color.unwrap_or(st.pal.accent).mix(Color::WHITE, 0.55);
+        let _ = glass.reflect(at, self.scale, self.edge.upright(), tint, motion.popover());
     }
 
     pub fn levels(&self, v: &[f32; 5], time: Duration) {
@@ -1398,6 +1434,7 @@ impl Overlay {
         if was == side {
             return;
         }
+        self.track_bar(st, motion, None);
         if side.shows(Island::Pill) {
             let alone = side == Side::Pill;
             self.unseen |= !was.shows(Island::Pill) && self.alone != alone;
@@ -1715,6 +1752,20 @@ fn pixels(r: Rect, scale: f32, (x, y): (i32, i32)) -> Option<[i16; 4]> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glint_tracks_rounded_inner_edges_and_clamps_at_the_ends() {
+        for edge in Edge::ALL.iter().copied() {
+            let (w, h) = edge.turn((160.0, 40.0));
+            let shape = Shape { rect: rect(20.0, 20.0, w, h), radius: 30.0 };
+            let at = |x| edge.turn(rim_point(edge, shape, edge.turn((x, 40.0))));
+            let inner = if matches!(edge, Edge::Bottom | Edge::Right) { 20.0 } else { 60.0 };
+            assert_eq!(at(90.0), (90.0, inner));
+            assert_eq!(at(-1.0), (20.0, 40.0));
+            assert_eq!(at(250.0), (180.0, 40.0));
+            assert_eq!((at(28.0).1 - 40.0).abs(), 16.0);
+        }
+    }
     #[test]
     fn an_icon_has_a_place_on_the_desktop() {
         let icon = rect(300.0, 20.0, 24.0, 24.0);

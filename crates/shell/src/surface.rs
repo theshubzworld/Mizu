@@ -1,5 +1,6 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
+use crate::controls::{self, Controls, Roller};
 use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
@@ -9,7 +10,6 @@ use smooth_compose::play;
 use smooth_compose::reading::reads_rtl;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::Color;
-use smooth_core::config::Edge;
 use smooth_core::date::Date;
 use smooth_core::start::{Target, Tile, Zone};
 use smooth_core::{rect, Rect};
@@ -90,6 +90,7 @@ impl Drop for DragIcon {
 
 /// The scrolled part. It is painted in strips, and only the ones near the view exist.
 struct Body {
+    controls: Controls,
     clip: ContainerVisual,
     scroller: ContainerVisual,
     strips: BTreeMap<i32, (Layer, Vec<Sprite>)>,
@@ -118,6 +119,10 @@ struct Body {
     /// Read from right to left, so its mark is on the left.
     rtl: bool,
     out: Out,
+}
+
+fn has_controls(w: &What) -> bool {
+    matches!(w, What::Settings(_) | What::Widget(smooth_core::config::Island::Wallpaper))
 }
 
 /// What shows where the pointer is: a light, or a frame in a contrast theme.
@@ -150,6 +155,7 @@ impl Body {
         clip.Children()?.InsertAtTop(&thumb)?;
         host.Children()?.InsertAtTop(&clip)?;
         Ok(Body {
+            controls: Controls::default(),
             clip,
             scroller,
             strips: BTreeMap::new(),
@@ -205,6 +211,7 @@ impl Body {
             l.paint(self.area.w, h, k, |p| {
                 p.inner(rect(0.0, -y, self.area.w, self.total), |p| {
                     let mut ui = Ui::new(p, cx.st, cx.ctx);
+                    ui.animate_controls = has_controls(w) && controls::enabled(cx);
                     if self.day.is_some() {
                         views::day(&mut ui);
                     } else {
@@ -224,6 +231,11 @@ impl Body {
                 }
                 kids.InsertAtBottom(&l.visual)?;
             }
+        }
+        if has_controls(w) {
+            let top = *self.strips.keys().next().unwrap_or(&from) as f32 * tile;
+            let bottom = (*self.strips.keys().next_back().unwrap_or(&to) + 1) as f32 * tile;
+            self.controls.sync(cx, &self.sprites_host, &self.out.controls, top, bottom)?;
         }
         self.sync_sprites(cx)?;
         if !self.pins.is_empty() || !self.out.pin_cells.is_empty() && cx.st.pin_drag.is_some() {
@@ -545,6 +557,8 @@ pub const STEP: f32 = 6.0;
 /// One content of the glass. Another panel is a new page fading in; another list under the
 /// same chrome keeps this page and cross-fades only the list.
 pub struct Page {
+    controls: Controls,
+    roller: Roller,
     root: ContainerVisual,
     above: ContainerVisual,
     chrome: Layer,
@@ -564,7 +578,8 @@ pub struct Page {
     gone: Vec<(ContainerVisual, Visual, Instant)>,
     turned: bool,
     /// Follows the pointer, so it is not told where to be.
-    pub held: Option<String>,
+    held: Option<String>,
+    landing: Option<Frame>,
     pub out: Out,
 }
 
@@ -582,6 +597,8 @@ impl Page {
         glass.content.Children()?.InsertAtTop(&root)?;
         glass.above.Children()?.InsertAtTop(&above)?;
         Ok(Page {
+            controls: Controls::default(),
+            roller: Roller::default(),
             root,
             above,
             chrome,
@@ -599,6 +616,7 @@ impl Page {
             gone: vec![],
             turned: false,
             held: None,
+            landing: None,
             out: Out::default(),
         })
     }
@@ -628,6 +646,7 @@ impl Page {
             }
             return Ok(None);
         };
+        let mut previous = None;
         let mut b = match was {
             Some(b) if !swap && b.area == area && b.total == total && b.day == day => b,
             was => {
@@ -642,6 +661,9 @@ impl Page {
                     self.drop_part(&old.clip);
                     b.scroll = if old.day == day { old.scroll.clamp(0.0, b.limit()) } else { 0.0 };
                     glide(&b.scroller, 0.0, -(b.scroll * cx.scale).round(), None)?;
+                    if has_controls(w) {
+                        previous = Some(old);
+                    }
                 }
                 // It must be in its place before it is seen for the first time.
                 b.mark(cx.scale, None)?;
@@ -649,6 +671,9 @@ impl Page {
             }
         };
         b.paint(cx, w, true)?;
+        if let Some(mut old) = previous {
+            b.controls.inherit(cx, &b.sprites_host, &mut old.controls, &old.sprites_host)?;
+        }
         b.middle(cx, w)?;
         Ok(Some(b))
     }
@@ -687,10 +712,13 @@ impl Page {
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
             let mut ui = Ui::new(p, cx.st, cx.ctx);
+            ui.animate_controls = matches!(w, What::Island(smooth_core::config::Island::Pill)) && controls::enabled(cx);
             views::draw(&mut ui, w);
             out = ui.done();
         })?;
         self.out = out;
+        self.controls.sync(cx, &self.root, &self.out.controls, 0.0, at.h)?;
+        self.roller.sync(cx, &self.root, self.out.readout.as_ref())?;
         self.parts(cx, soft)?;
         self.sprites(cx)?;
         let (body, day) = (self.body.take(), self.day.take());
@@ -850,14 +878,22 @@ impl Page {
                 Drawn::Dot(col) => {
                     if live.dot.is_none() {
                         let f = Frame::new(cx.gfx, edge.turn((long * 4.0, deep * 2.0)), 0.0, *col)?;
-                        kids.InsertAtBottom(&f.visual)?;
+                        if s.key == "active-desktop" {
+                            kids.InsertAtTop(&f.visual)?;
+                        } else {
+                            kids.InsertAtBottom(&f.visual)?;
+                        }
                         live.dot = Some(f);
                     }
                     let d = live.dot.as_ref().unwrap();
                     if live.sprite.draw != s.draw {
                         d.color(cx.gfx, *col)?;
                     }
-                    d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
+                    if s.key == "active-desktop" {
+                        d.go(r, q, cx.motion.feedback().filter(|_| controls::enabled(cx)), Duration::ZERO)?;
+                    } else {
+                        d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
+                    }
                 }
                 _ => {
                     let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
@@ -879,22 +915,35 @@ impl Page {
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
+                    let pill_icon = matches!(s.draw, Drawn::Cover(_) | Drawn::CopyStatus(_));
                     if fresh {
                         // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if s.draw.turns() { (0.5, 0.5) } else { edge.anchor() };
+                        let ground = if pill_icon || s.draw.turns() { (0.5, 0.5) } else { edge.anchor() };
                         l.visual.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
                     }
                     if fresh && s.magnify {
                         let ground = edge.anchor();
                         holder.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
                         if cx.st.cfg.bar.magnify && !cx.motion.reduced {
-                            cx.lens.attach(&holder.cast()?, 92.0 * k, cx.st.cfg.bar.grows(), edge.upright())?;
+                            let spread = controls::enabled(cx) && (edge.upright() || !cx.st.cfg.bar.titles);
+                            cx.lens.attach(&holder.cast()?, 92.0 * k, cx.st.cfg.bar.grows(), edge.upright(), spread)?;
                         }
                     }
                     if self.held.as_deref() != Some(&s.key) {
-                        glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
+                        let spring = if self.held.is_some() && s.magnify && controls::enabled(cx) { cx.motion.dock_snap() } else { cx.motion.follow() };
+                        glide(holder, r.x, r.y, spring.filter(|_| !fresh))?;
                     }
-                    if fresh && !first {
+                    if pill_icon && (fresh || changed) {
+                        let start = match s.draw {
+                            Drawn::Cover(_) => 0.84,
+                            Drawn::CopyStatus(true) => 0.65,
+                            _ => 1.0,
+                        };
+                        if start < 1.0 {
+                            fade(holder, Some(0.0), 1.0, cx.motion.popover(), Duration::ZERO)?;
+                            scale(&l.visual, Some(start), 1.0, cx.motion.control(), Duration::ZERO)?;
+                        }
+                    } else if fresh && !first {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
                         scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
                     }
@@ -919,7 +968,8 @@ impl Page {
         }
         self.out.sprites = list;
         // New ones came in on top.
-        self.raise_held()
+        self.raise_held()?;
+        self.mark_landing(cx)
     }
     fn raise_held(&self) -> Result<()> {
         if let Some((holder, _)) = self.held.as_ref().and_then(|k| self.sprites.get(k)?.pic.as_ref()) {
@@ -929,15 +979,62 @@ impl Page {
         }
         Ok(())
     }
-    /// Hold a sprite under the pointer, in front of the others. `at`: where along the bar its middle is.
-    pub fn carry(&mut self, edge: Edge, key: &str, at: f32, k: f32) -> Result<()> {
+    /// The marker follows the real destination, including when other apps move aside.
+    fn mark_landing(&mut self, cx: &Cx) -> Result<()> {
+        let slot = self.held.as_ref().and_then(|key| self.sprites.get(key)).filter(|_| controls::enabled(cx));
+        let Some(icon) = slot else {
+            if let Some(marker) = self.landing.take() {
+                let out = cx.motion.content_out();
+                marker.hide(out)?;
+                self.gone.push((self.root.clone(), marker.visual.cast()?, Instant::now() + out));
+            }
+            return Ok(());
+        };
+        let k = cx.scale;
+        if self.landing.is_none() {
+            let marker = Frame::new(cx.gfx, (self.size.w, self.size.h), 1.5 * k, cx.st.pal.accent.alpha(0.88))?;
+            self.root.Children()?.InsertAtTop(&marker.visual)?;
+            self.landing = Some(marker);
+        }
+        let r = px(icon.sprite.r.center(36.0, 36.0), k);
+        self.landing.as_ref().unwrap().go(r, 10.0 * k, cx.motion.dock_snap(), cx.motion.content_in())
+    }
+    /// The holder tracks the pointer. Only the picture lifts away from the glass.
+    pub fn carry(&mut self, cx: &Cx, key: &str, at: f32) -> Result<()> {
+        let (edge, k) = (cx.st.cfg.bar.edge, cx.scale);
         if self.held.as_deref() != Some(key) {
             self.held = Some(key.into());
             self.raise_held()?;
+            if let Some((_, l)) = self.sprites.get(key).and_then(|s| s.pic.as_ref()).filter(|_| controls::enabled(cx)) {
+                let (x, y) = edge.inward(7.0 * k);
+                glide(&l.visual, x, y, cx.motion.control())?;
+                scale(&l.visual, None, 1.10, cx.motion.control(), Duration::ZERO)?;
+                if let Ok(shadow) = cx.gfx.compositor.CreateDropShadow() {
+                    let _ = shadow.SetMask(l.brush());
+                    let _ = shadow.SetBlurRadius(11.0 * k);
+                    let _ = shadow.SetOffset(Vector3 { X: -x * 0.65, Y: -y * 0.65, Z: 0.0 });
+                    let _ = shadow.SetOpacity(0.38);
+                    let _ = l.visual.SetShadow(&shadow);
+                }
+            }
+            self.mark_landing(cx)?;
         }
         if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
             let r = edge.slide(s.r, at - edge.turn((s.r.w, s.r.h)).0 / 2.0);
             glide(&l.0, (r.x * k).round(), (r.y * k).round(), None)?;
+        }
+        Ok(())
+    }
+
+    /// Both a mouse-up and a lost capture must put the picture back.
+    pub fn release_app(&mut self, cx: &Cx) -> Result<()> {
+        let held = self.held.take();
+        self.mark_landing(cx)?;
+        if let Some((_, l)) = held.and_then(|key| self.sprites.get(&key)?.pic.as_ref()) {
+            let _ = l.visual.SetShadow(None::<&CompositionShadow>);
+            let spring = cx.motion.dock_snap().filter(|_| controls::enabled(cx));
+            glide(&l.visual, 0.0, 0.0, spring)?;
+            scale(&l.visual, None, 1.0, spring, Duration::ZERO)?;
         }
         Ok(())
     }
@@ -949,7 +1046,7 @@ impl Page {
             let v: Visual = l.visual.cast()?;
             return match p {
                 _ if cx.motion.reduced => Ok(()),
-                Poke::Down => scale(&v, None, 0.8, cx.motion.feedback(), Duration::ZERO),
+                Poke::Down => scale(&v, None, 0.9, cx.motion.feedback(), Duration::ZERO),
                 Poke::Up => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
                 Poke::Hop(_) if cx.motion.hop().is_zero() => scale(&v, None, 1.0, cx.motion.bounce(), Duration::ZERO),
                 // A smaller hop takes less time.
@@ -1006,6 +1103,15 @@ impl Page {
 
     /// A place gives way under the finger and lights up from there; `None` when it is let go.
     pub fn press(&mut self, cx: &Cx, p: Place, at: Option<(f32, f32)>) -> Result<()> {
+        match p {
+            Place::Chrome(i) => self.controls.press(cx, i, at.is_some())?,
+            Place::Body(i) => {
+                if let Some(b) = &self.body {
+                    b.controls.press(cx, i, at.is_some())?;
+                }
+            }
+            Place::Day(_) => {}
+        }
         let k = cx.scale;
         let frame = match p {
             Place::Chrome(_) => self.hover.as_ref(),
@@ -1389,6 +1495,14 @@ impl Surface {
             let out = cx.motion.content_out();
             // The pages change places even if they do not move: one of them would stay for good.
             let entered = next.enter(cx.motion, self.glass.anchor());
+            if matches!(what, What::Island(smooth_core::config::Island::Pill))
+                && controls::enabled(cx)
+                && cx.st.pill(cx.ctx.monitor) == crate::state::Pill::Toast
+                && cx.st.toast.as_ref().is_some_and(|t| matches!(t.to, crate::state::To::Timer(_)))
+            {
+                // A single settling pulse for the timer alert, with no repeating work.
+                let _ = scale(&next.root, Some(0.94), 1.0, cx.motion.panel(), Duration::ZERO);
+            }
             let was = std::mem::replace(&mut self.page, next);
             let left = was.leave(out);
             self.old.push((was, Instant::now() + out));
@@ -1412,6 +1526,11 @@ impl Surface {
         }
         if let (Some(b), Some(old)) = (&mut next.day, &self.page.day) {
             b.resume(cx, &self.what, old.scroll)?;
+        }
+        if let (Some(b), Some(old)) = (&mut next.body, &mut self.page.body) {
+            if b.rtl == old.rtl && has_controls(&self.what) {
+                b.controls.inherit(cx, &b.sprites_host, &mut old.controls, &old.sprites_host).inspect_err(|_| next.remove(&self.glass))?;
+            }
         }
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())
@@ -1444,6 +1563,346 @@ fn hover_neighbors(a: Rect, r: Rect) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::Face;
+    use crate::ui::tests::{screen, state, Easel};
+    use smooth_core::config::{Edge, Island, Marks};
+
+    #[test]
+    fn desktop_marker_follows_the_selected_radio_on_every_edge() -> Result<()> {
+        use smooth_core::config::Desks;
+        use smooth_platform::desks::Desk;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        st.cfg.bar.desktops = Desks::Dots;
+        st.desks.all = (0..3).map(|i| Desk { id: i.to_string(), name: String::new() }).collect();
+        let w = What::Island(Island::Desktops);
+        let ctx = screen(1080.0);
+        for edge in Edge::ALL.iter().copied() {
+            st.cfg.bar.edge = edge;
+            st.rtl = matches!(edge, Edge::Right | Edge::Top);
+            let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+            let cx = Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens };
+            let mut page = Page::new(&cx, &glass)?;
+            let mut marker = None;
+            for n in [0, 2, 1] {
+                st.desks.shown = n;
+                let cx = Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens };
+                let (width, height) = views::size(&st, &gfx.shared, ctx, &w);
+                page.paint(&cx, &glass, &w, rect(0.0, 0.0, width, height), false)?;
+                let dot = page.sprites["active-desktop"].dot.as_ref().unwrap();
+                let spot = page.out.spots.iter().find(|s| matches!(s.act, Act::Desktop(i) if i == n)).unwrap();
+                assert_eq!(spot.role, crate::ui::Role::Radio(true));
+                let (dw, dh) = edge.turn((20.0, 7.0));
+                assert_eq!(dot.at(), Some(px(spot.r.center(dw, dh), cx.scale)));
+                assert_eq!(marker.get_or_insert_with(|| dot.visual.clone()), &dot.visual);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn gallery_outlines_match_radio_targets_across_themes_and_layout_directions() -> Result<()> {
+        use crate::state::WallTab;
+        use smooth_core::themes::ThemePreset;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let ctx = screen(1080.0);
+        let mut st = state();
+        let w = What::Widget(Island::Wallpaper);
+        for rtl in [false, true] {
+            st.rtl = rtl;
+            let host = gfx.compositor.CreateContainerVisual()?;
+            let cx = Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens };
+            let mut body = Body::new(&cx, &host, rect(0.0, 0.0, 480.0, 380.0), 720.0, None)?;
+            for tab in [WallTab::Themes, WallTab::Wallpapers, WallTab::Shelves] {
+                st.wall_tab = tab;
+                for (i, reduced) in [(0, false), (15, false), (6, true)] {
+                    ThemePreset::ALL[i].apply(&mut st.cfg);
+                    st.cfg.desktop.wall_kind = smooth_core::config::LivingWall::ALL[i % smooth_core::config::LivingWall::ALL.len()];
+                    let cx = Cx { gfx, st: &st, motion: Motion { reduced, ..Motion::default() }, ctx, scale: 1.25, lens: &lens };
+                    body.paint(&cx, &w, true)?;
+                    let direct = easel.draw(&st, ctx, (480.0, 720.0), |ui| views::body(ui, &w));
+                    let targets = |out: &Out| out.spots.iter().map(|s| (s.r, s.role)).collect::<Vec<_>>();
+                    assert_eq!(targets(&body.out), targets(&direct));
+                    if reduced {
+                        assert!(body.out.controls.is_empty());
+                        assert_eq!(body.sprites_host.Children()?.Count()?, 0);
+                    } else {
+                        let gallery = body.out.controls.iter().find(|c| matches!(c.face, Face::Gallery { .. })).unwrap();
+                        let active = direct.spots.iter().find(|s| s.role == crate::ui::Role::Radio(true)).unwrap();
+                        assert_eq!(gallery.fill, active.r);
+                        assert!(gallery.bounds.contains(active.r.cx(), active.r.cy()));
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dock_compositor_preserves_targets_and_cleans_up_after_drag() -> Result<()> {
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        let ctx = Ctx { apps: 8, ..screen(1080.0) };
+        let w = What::Island(Island::Apps);
+        st.cfg.bar.magnify = true;
+        st.cfg.bar.titles = false;
+        st.cfg.bar.marks = Marks::Dots;
+        st.tasks = (1..=3).map(|n| smooth_core::tasks::Task { id: format!("test-{n}"), pinned: true, windows: vec![n] }).collect();
+        for edge in Edge::ALL.iter().copied() {
+            for reduced in [false, true] {
+                st.cfg.bar.edge = edge;
+                st.active = 1;
+                let motion = Motion { reduced, ..Motion::default() };
+                let scale = if edge.upright() { 1.5 } else { 1.25 };
+                let cx = Cx { gfx, st: &st, motion, ctx, scale, lens: &lens };
+                let (width, height) = views::size(&st, &gfx.shared, ctx, &w);
+                let r = rect(0.0, 0.0, width, height);
+                let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+                let mut page = Page::new(&cx, &glass)?;
+                page.paint(&cx, &glass, &w, r, false)?;
+                let hit = |p: &Page| p.out.spots.iter().map(|s| (s.drag.clone(), s.r)).collect::<Vec<_>>();
+                let before = hit(&page);
+                let key = before.iter().find_map(|b| b.0.as_deref()).unwrap();
+                let first = edge.turn(page.sprites[key].sprite.r.center_point()).0;
+                lens.follow(first * scale, scale, motion.lens_recovery())?;
+                lens.strength(1.0, motion.popover())?;
+                lens.follow((first + 32.0) * scale, scale, motion.lens_recovery())?;
+                lens.strength(0.0, motion.popover())?;
+                page.carry(&cx, key, first + 10.0)?;
+                assert_eq!(hit(&page), before);
+                assert_eq!(page.landing.is_some(), !reduced);
+                let was = page.landing.as_ref().and_then(Frame::at);
+                st.tasks.swap(0, 1);
+                st.active = 2;
+                let cx = Cx { gfx, st: &st, motion, ctx, scale, lens: &lens };
+                page.paint(&cx, &glass, &w, r, false)?;
+                if !reduced {
+                    assert_ne!(page.landing.as_ref().and_then(Frame::at), was);
+                    assert!(page.sprites[key].pic.as_ref().unwrap().1.visual.Shadow().is_ok());
+                }
+                page.release_app(&cx)?;
+                assert!(page.held.is_none() && page.landing.is_none());
+                assert!(page.sprites[key].pic.as_ref().unwrap().1.visual.Shadow().is_err());
+                page.paint(&cx, &glass, &w, r, false)?;
+                page.tick(Instant::now() + Duration::from_secs(1));
+                assert!(page.gone.is_empty());
+                assert_eq!(page.root.Children()?.Count()?, 1);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn dock_reflection_reuses_one_clipped_layer_and_releases_it_on_restyle() -> Result<()> {
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let st = state();
+        let style = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.0, 0.0), (0.0, 1.0))?;
+        let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+        let body = glass.content.Parent()?.Children()?;
+        let base = body.Count()?;
+        let fade = Motion::default().popover();
+        for vertical in [false, true] {
+            glass.reflect((80.0, 30.0), 1.5, vertical, st.pal.accent, Duration::ZERO)?;
+            assert_eq!(body.Count()?, base);
+            for x in 0..40 {
+                glass.reflect((x as f32, 30.0), 1.5, vertical, st.pal.accent, fade)?;
+            }
+            assert_eq!(body.Count()?, base + 1);
+            glass.dim_reflection(fade)?;
+            glass.style(&style, &st.pal)?;
+            assert_eq!(body.Count()?, base);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn settings_controls_keep_their_spots_through_toggles_and_scrolling() -> Result<()> {
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let ctx = screen(1080.0);
+        let w = What::Settings(crate::state::Page::General);
+        let mut st = state();
+        let host = gfx.compositor.CreateContainerVisual()?;
+        let mut body = None;
+        for reduced in [false, false, true] {
+            let cx = Cx { gfx, st: &st, motion: Motion { reduced, ..Motion::default() }, ctx, scale: 1.25, lens: &lens };
+            if body.is_none() {
+                body = Some(Body::new(&cx, &host, rect(0.0, 0.0, 800.0, 600.0), 1450.0, None)?);
+            }
+            let b = body.as_mut().unwrap();
+            b.paint(&cx, &w, true)?;
+            // Changing a default can add a Reset row. Compare both renderers for the same state.
+            let direct = easel.draw(&st, ctx, (800.0, 1450.0), |ui| views::body(ui, &w));
+            let spots = |out: &Out| out.spots.iter().map(|s| (s.label.clone(), s.r, s.role, s.value)).collect::<Vec<_>>();
+            assert_eq!(spots(&direct), spots(&b.out));
+            if reduced {
+                assert!(b.out.controls.is_empty());
+                assert_eq!(b.sprites_host.Children()?.Count()?, 0);
+            } else {
+                assert!(b.out.controls.iter().any(|c| matches!(c.face, Face::Toggle(on) if on == st.autostart)));
+                assert!(b.out.controls.iter().any(|c| matches!(c.face, Face::Segments(_))));
+                assert!(b.out.controls.iter().any(|c| matches!(c.face, Face::Level)));
+                let button = b.out.controls.iter().find(|c| matches!(c.face, Face::Button(_))).unwrap();
+                b.controls.press(&cx, button.index, true)?;
+                b.controls.press(&cx, button.index, false)?;
+                let n = b.sprites_host.Children()?.Count()?;
+                b.go(&cx, &w, 700.0, None)?;
+                b.go(&cx, &w, 0.0, None)?;
+                b.paint(&cx, &w, true)?;
+                assert_eq!(b.sprites_host.Children()?.Count()?, n);
+            }
+            st.autostart ^= true;
+            st.cfg.general.clock = smooth_core::config::Clock::H12;
+            st.size = Some(110.0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn every_settings_page_has_ordered_controls_in_both_directions() {
+        let easel = Easel::new();
+        let mut st = state();
+        for rtl in [false, true] {
+            st.rtl = rtl;
+            for page in crate::state::Page::ALL {
+                let w = What::Settings(page);
+                let ctx = screen(1080.0);
+                let chrome = easel.draw(&st, ctx, views::settings::size(ctx), |ui| views::draw(ui, &w));
+                let (area, total) = chrome.body.unwrap();
+                let out = easel.draw(&st, ctx, (area.w, total), |ui| {
+                    ui.animate_controls = true;
+                    views::body(ui, &w);
+                });
+                assert!(out.controls.windows(2).all(|p| p[0].index < p[1].index), "{page:?}");
+                for control in &out.controls {
+                    let spot = &out.spots[control.index];
+                    assert!(
+                        control.bounds.contains(spot.r.cx(), spot.r.cy()) || spot.r.contains(control.bounds.cx(), control.bounds.cy()),
+                        "{page:?} {}: {:?} vs {:?}",
+                        spot.label,
+                        control.bounds,
+                        spot.r
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn settings_keep_controls_when_reset_row_appears_and_remove_them_in_saver() -> Result<()> {
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        let ctx = screen(1080.0);
+        let motion = Motion::default();
+        let w = What::Settings(crate::state::Page::General);
+        let style = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.0, 0.0), (0.0, 1.0))?;
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+        let mut surface = Surface::new(&cx, &style, (ctx.w, ctx.h), &w, rect(10.0, 10.0, 1000.0, 740.0), (0.5, 0.5))?;
+        let old = surface.page.body.as_ref().unwrap().total;
+        st.cfg.general.replace_taskbar ^= true;
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+        surface.update(&cx, &w, surface.rect, u32::MAX, None)?;
+        let body = surface.page.body.as_ref().unwrap();
+        assert!(body.total > old);
+        let count = body.sprites_host.Children()?.Count()?;
+        assert!(count > 0);
+        surface.redo(&cx, &style)?;
+        assert_eq!(surface.page.body.as_ref().unwrap().sprites_host.Children()?.Count()?, count);
+        st.cfg.look.saving = smooth_core::config::Saving::Always;
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+        surface.redo(&cx, &style)?;
+        assert_eq!(surface.page.body.as_ref().unwrap().sprites_host.Children()?.Count()?, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn pill_timer_rollover_and_code_feedback_are_independent() -> Result<()> {
+        use crate::state::{Code, Timer};
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        let ctx = screen(1080.0);
+        let w = What::Island(smooth_core::config::Island::Pill);
+        let motion = Motion::default();
+        let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+        let mut page = Page::new(&Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens }, &glass)?;
+        let paint = |p: &mut Page, st: &State| {
+            let cx = Cx { gfx, st, motion, ctx, scale: 1.0, lens: &lens };
+            let (width, height) = views::size(st, &gfx.shared, ctx, &w);
+            p.paint(&cx, &glass, &w, rect(0.0, 0.0, width, height), false)
+        };
+        for (seconds, expected) in [(600, 1000), (599, 959)] {
+            let mut timer = Timer::new(600, false);
+            timer.paused = Some(Duration::from_secs(seconds));
+            st.timer = Some(timer);
+            paint(&mut page, &st)?;
+            assert_eq!(page.out.readout.as_ref().unwrap().value, expected);
+        }
+        let until = Instant::now() + Duration::from_secs(30);
+        st.light = Some((0.8, until));
+        paint(&mut page, &st)?;
+        assert_eq!(page.out.readout.as_ref().unwrap().value, 80);
+        st.light = None;
+        for copied in [false, true] {
+            st.code = Some(Code { digits: "123456".into(), from: String::new(), copied, until });
+            paint(&mut page, &st)?;
+            assert!(page.out.readout.is_none());
+            assert!(matches!(page.out.sprites[0].draw, Drawn::CopyStatus(on) if on == copied));
+            assert_eq!(page.above.Children()?.Count()?, 1);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn pill_rolls_only_changed_places_and_clears_layers_on_reduced_motion() -> Result<()> {
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        let ctx = screen(1080.0);
+        let w = What::Island(smooth_core::config::Island::Pill);
+        let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+        let mut page = None;
+        let mut width = None;
+        let mut ones = None;
+        st.volume_until = Some(Instant::now() + Duration::from_secs(30));
+        st.sound.muted = false;
+        for percent in [0, 9, 10, 99, 100, 0, 50] {
+            st.sound.volume = percent as f32 / 100.0;
+            let reduced = percent == 50;
+            let cx = Cx { gfx, st: &st, motion: Motion { reduced, ..Motion::default() }, ctx, scale: 1.5, lens: &lens };
+            if page.is_none() {
+                page = Some(Page::new(&cx, &glass)?);
+            }
+            let p = page.as_mut().unwrap();
+            let (width_now, h) = views::size(&st, &gfx.shared, ctx, &w);
+            assert_eq!(*width.get_or_insert(width_now), width_now);
+            p.paint(&cx, &glass, &w, rect(0.0, 0.0, width_now, h), false)?;
+            if reduced {
+                assert!(p.out.readout.is_none());
+                assert_eq!(p.root.Children()?.Count()?, 1);
+            } else {
+                let readout = p.out.readout.as_ref().unwrap();
+                assert_eq!(readout.value, percent);
+                assert_eq!(readout.digits.len(), percent.to_string().len());
+                let column = px(readout.digits[0].r, cx.scale);
+                assert_eq!(*ones.get_or_insert(column), column);
+                assert_eq!(p.root.Children()?.Count()?, 2 + readout.digits.len() as i32);
+            }
+        }
+        Ok(())
+    }
     #[test]
     fn tray_hover_slides_in_both_directions_at_110_dpi() {
         let [a, b, c] = [5.0, 37.0, 69.0].map(|x| px(rect(x, 0.0, 32.0, 32.0), 110.0 / 96.0));

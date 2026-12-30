@@ -148,6 +148,30 @@ pub struct Glass {
     fade_until: Cell<Option<Instant>>,
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
+    reflection: RefCell<Option<Reflection>>,
+}
+
+/// The narrow reflection and its softer spill live under the content in the
+/// existing rounded clip. Moving the pointer only moves their common parent.
+struct Reflection {
+    visual: ContainerVisual,
+    active: bool,
+}
+
+impl Reflection {
+    fn new(c: &Compositor, k: f32, vertical: bool, tint: Color) -> Result<Self> {
+        let visual = c.CreateContainerVisual()?;
+        visual.SetOpacity(0.0)?;
+        for (along, across, color) in [(154.0, 72.0, tint.alpha(0.13)), (100.0, 17.0, Color::WHITE.alpha(0.12)), (76.0, 4.0, Color::WHITE.alpha(0.68))] {
+            let (w, h) = if vertical { (across * k, along * k) } else { (along * k, across * k) };
+            let spot = c.CreateSpriteVisual()?;
+            spot.SetSize(Vector2 { X: w, Y: h })?;
+            spot.SetOffset(Vector3 { X: -w / 2.0, Y: -h / 2.0, Z: 0.0 })?;
+            spot.SetBrush(&crate::play::light(c, color)?)?;
+            visual.Children()?.InsertAtTop(&spot)?;
+        }
+        Ok(Self { visual, active: false })
+    }
 }
 
 const NAMES: [&HSTRING; 5] = [h!("px"), h!("py"), h!("w"), h!("h"), h!("r")];
@@ -227,6 +251,7 @@ impl Glass {
             lifted: Cell::new((0.0, 0.0)),
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
+            reflection: RefCell::new(None),
         })
     }
 
@@ -248,6 +273,9 @@ impl Glass {
     }
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+        if let Some(old) = self.reflection.borrow_mut().take() {
+            self.content.Parent()?.Children()?.Remove(&old.visual)?;
+        }
         let c = &self.gfx.compositor;
         match &s.backdrop {
             Backdrop::Live => {
@@ -450,6 +478,7 @@ impl Glass {
         scale(&self.root, None, 1.0, None, Duration::ZERO)
     }
     pub fn hide(&self) -> Result<()> {
+        self.dim_reflection(Duration::ZERO)?;
         self.visible.set(false);
         self.fade_until.set(None);
         self.root.SetIsVisible(false)
@@ -464,12 +493,41 @@ impl Glass {
         if self.bare.replace(on) == on {
             return Ok(());
         }
+        if on {
+            self.dim_reflection(time)?;
+        }
         let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
         parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
     }
     /// It ends where windows begin, so it throws no shadow on them.
     pub fn flat(&self) -> Result<()> {
         self.shadow.SetIsVisible(false)
+    }
+
+    pub fn reflect(&self, at: (f32, f32), k: f32, vertical: bool, tint: Color, time: Duration) -> Result<()> {
+        if self.bare.get() || time.is_zero() {
+            return self.dim_reflection(time);
+        }
+        let mut slot = self.reflection.borrow_mut();
+        if slot.is_none() {
+            let light = Reflection::new(&self.gfx.compositor, k, vertical, tint)?;
+            self.content.Parent()?.Children()?.InsertBelow(&light.visual, &self.content)?;
+            *slot = Some(light);
+        }
+        let light = slot.as_mut().unwrap();
+        light.visual.SetOffset(Vector3 { X: at.0, Y: at.1, Z: 0.0 })?;
+        if !light.active {
+            fade(&light.visual, None, 1.0, time, Duration::ZERO)?;
+            light.active = true;
+        }
+        Ok(())
+    }
+    pub fn dim_reflection(&self, time: Duration) -> Result<()> {
+        if let Some(light) = self.reflection.borrow_mut().as_mut().filter(|l| l.active) {
+            fade(&light.visual, None, 0.0, time, Duration::ZERO)?;
+            light.active = false;
+        }
+        Ok(())
     }
     /// Give way a little under the finger.
     pub fn press(&self, down: bool, on: Option<Spring>) -> Result<()> {

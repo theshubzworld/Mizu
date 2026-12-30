@@ -5,6 +5,7 @@ use crate::layout;
 use crate::state::*;
 use crate::surface::{px, Cx, Place, Poke, Surface, STEP};
 use crate::ui::{Ctx, Spot};
+use crate::views::wallpaper::{draw_scene, Scene};
 use crate::views::{self, desktop as vd, topic};
 use crate::win;
 use smooth_compose::glass::fade;
@@ -56,7 +57,7 @@ pub struct DesktopOverlay {
     _target: DesktopWindowTarget,
     root: ContainerVisual,
     cards_root: ContainerVisual,
-    wall_bg: Option<Layer>,
+    wall_bg: WallpaperLayers,
     style: GlassStyle,
     wall: Option<Layer>,
     lens: Lens,
@@ -103,7 +104,7 @@ impl DesktopOverlay {
             _target: target,
             root,
             cards_root,
-            wall_bg: None,
+            wall_bg: WallpaperLayers::default(),
             style: GlassStyle::new(gfx, Backdrop::Solid, scale, (if st.pal.dark { 1.0 } else { 0.55 }, st.cfg.look.corners / 100.0), (0.0, -1.0))?,
             wall: None,
             lens: Lens::new(gfx)?,
@@ -441,9 +442,22 @@ impl DesktopOverlay {
                 }
             }
         }
+        // Keep at most one retiring layout during rapid Theme Studio previews.
+        // Retiring cards never participate in hit testing or the input region.
+        let animate = crate::controls::enabled(&cx);
+        if !old.is_empty() || !animate {
+            for s in self.leaving.drain(..) {
+                let _ = self.cards_root.Children()?.Remove(&s.glass.root);
+            }
+        }
         for (w, s) in old {
-            if matches!(w, What::DesktopDrawer(_)) {
-                let _ = s.glass.pop_out(motion.popover().mul_f32(0.8));
+            let retiring = animate
+                && match w {
+                    What::DesktopDrawer(_) => s.glass.pop_out(motion.popover().mul_f32(0.8)).is_ok(),
+                    What::DesktopShelf(_) | What::DesktopRail | What::DesktopRailPill(_) => s.glass.fade_out(motion.content_out()).is_ok(),
+                    _ => false,
+                };
+            if retiring {
                 self.leaving.push(s);
             } else {
                 let _ = self.cards_root.Children()?.Remove(&s.glass.root);
@@ -740,7 +754,7 @@ impl DesktopOverlay {
     }
 
     pub fn tick(&mut self, now: Instant) -> Option<Instant> {
-        let mut next: Option<Instant> = None;
+        let mut next = self.wall_bg.tick(&self.root, now);
         for (_, s) in &mut self.surfaces {
             if let Some(t) = s.tick(now) {
                 next = Some(next.map_or(t, |n| n.min(t)));
@@ -760,26 +774,82 @@ impl DesktopOverlay {
         next
     }
 
-    /// Paint or remove the click-through Smart Living Wallpaper layer behind all desktop cards.
-    pub fn sync_wallpaper(&mut self, st: &State) -> Result<()> {
-        if views::wallpaper::resolve_kind(st).is_none() {
-            if let Some(l) = self.wall_bg.take() {
-                let _ = self.root.Children()?.Remove(&l.visual);
+    pub fn clear_wallpaper(&mut self) -> Result<()> {
+        self.wall_bg.clear(&self.root)
+    }
+
+    /// Both layers stay below the cards and outside the input mask.
+    pub fn sync_wallpaper(&mut self, st: &State, scene: Scene, motion: Motion, covered: bool) -> Result<()> {
+        let time = if covered || st.saving() || st.pal.edge.is_some() { Duration::ZERO } else { motion.wallpaper() };
+        let (w, h) = (self.m.w as f32, self.m.h as f32);
+        self.wall_bg.paint(&self.root, &self.gfx, scene, time, |layer| {
+            let bw = (w * 0.62).clamp(480.0, 1440.0).round();
+            let bh = (h * 0.62).clamp(270.0, 860.0).round();
+            layer.paint(bw, bh, 1.0, |p| draw_scene(p, st, rect(0.0, 0.0, bw, bh), scene))?;
+            layer.fill_size(w, h)
+        })
+    }
+}
+
+/// Fade the frozen image above the live one so the desktop never shows
+/// through the middle of a wallpaper change.
+#[derive(Default)]
+struct WallpaperLayers {
+    live: Option<(Scene, Layer)>,
+    fading: Option<(Layer, Instant)>,
+}
+
+impl WallpaperLayers {
+    fn finish(&mut self, root: &ContainerVisual) -> Result<()> {
+        if let Some((layer, _)) = &self.fading {
+            root.Children()?.Remove(&layer.visual)?;
+            self.fading = None;
+        }
+        Ok(())
+    }
+
+    fn clear(&mut self, root: &ContainerVisual) -> Result<()> {
+        self.finish(root)?;
+        if let Some((_, layer)) = &self.live {
+            root.Children()?.Remove(&layer.visual)?;
+            self.live = None;
+        }
+        Ok(())
+    }
+
+    fn tick(&mut self, root: &ContainerVisual, now: Instant) -> Option<Instant> {
+        let end = self.fading.as_ref()?.1;
+        if now < end {
+            return Some(end);
+        }
+        let _ = self.finish(root);
+        None
+    }
+
+    fn paint(&mut self, root: &ContainerVisual, gfx: &Rc<Gfx>, scene: Scene, time: Duration, draw: impl FnOnce(&Layer) -> Result<()>) -> Result<()> {
+        if time.is_zero() {
+            self.finish(root)?;
+        }
+        // If the pointer crosses several presets while the outgoing image
+        // is prominent, repaint underneath it without restarting the fade.
+        let rapid = self.fading.as_ref().is_some_and(|(_, end)| end.saturating_duration_since(Instant::now()) > time * 3 / 4);
+        if let Some((current, layer)) = &mut self.live {
+            if *current == scene || time.is_zero() || rapid || layer.stale() {
+                draw(layer)?;
+                *current = scene;
+                return Ok(());
             }
-            return Ok(());
         }
-        if self.wall_bg.is_none() {
-            let l = self.gfx.layer()?;
-            self.root.Children()?.InsertAtBottom(&l.visual)?;
-            self.wall_bg = Some(l);
-        }
-        if let Some(l) = &self.wall_bg {
-            // Paint at 0.62× backing resolution stretched cleanly to full monitor pixels for crisp soft
-            // atmosphere at < 1% CPU / minimal GPU fill. Never added to `self.mask()` so 100% click-through.
-            let bw = (self.m.w as f32 * 0.62).clamp(480.0, 1440.0).round();
-            let bh = (self.m.h as f32 * 0.62).clamp(270.0, 860.0).round();
-            l.paint(bw, bh, 1.0, |p| views::wallpaper::draw_live(p, st, rect(0.0, 0.0, bw, bh)))?;
-            l.fill_size(self.m.w as f32, self.m.h as f32)?;
+        self.finish(root)?;
+        let next = gfx.layer()?;
+        draw(&next)?;
+        root.Children()?.InsertAtBottom(&next.visual)?;
+        if let Some((_, old)) = self.live.replace((scene, next)) {
+            if fade(&old.visual, Some(1.0), 0.0, time, Duration::ZERO).is_ok() {
+                self.fading = Some((old, Instant::now() + time));
+            } else {
+                root.Children()?.Remove(&old.visual)?;
+            }
         }
         Ok(())
     }
@@ -871,6 +941,54 @@ fn resolve_desktop_overlap(mut r: Rect, placed: &[Rect], left_pad: f32, top_pad:
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wallpaper_changes_keep_one_live_layer_and_release_the_frozen_frame() -> Result<()> {
+        use crate::ui::tests::{state, Easel};
+        use smooth_core::config::LivingWall;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let root = gfx.compositor.CreateContainerVisual()?;
+        let kids = root.Children()?;
+        let cards = gfx.compositor.CreateContainerVisual()?;
+        kids.InsertAtTop(&cards)?;
+        let mut layers = WallpaperLayers::default();
+        let mut st = state();
+        let time = Motion::default().wallpaper();
+        let paint = |walls: &mut WallpaperLayers, st: &State, time| {
+            let scene = views::wallpaper::scene(st).unwrap();
+            walls.paint(&root, gfx, scene, time, |l| l.paint(360.0, 220.0, 1.0, |p| draw_scene(p, st, p.area(), scene)))
+        };
+        st.cfg.desktop.wall_kind = LivingWall::Aurora;
+        paint(&mut layers, &st, time)?;
+        let first = layers.live.as_ref().unwrap().1.visual.clone();
+        st.wall_rt.clock += 1.0;
+        st.wall_rt.energy = 0.7;
+        paint(&mut layers, &st, time)?;
+        assert_eq!(layers.live.as_ref().unwrap().1.visual, first);
+        assert_eq!(kids.Count()?, 2);
+        for kind in [LivingWall::Sakura, LivingWall::Meadow, LivingWall::Horizon] {
+            st.cfg.desktop.wall_kind = kind;
+            paint(&mut layers, &st, time)?;
+            assert_eq!(kids.Count()?, 3);
+            assert!(Some(layers.live.as_ref().unwrap().0) == views::wallpaper::scene(&st));
+        }
+        let end = layers.fading.as_ref().unwrap().1;
+        assert_eq!(layers.tick(&root, end - Duration::from_millis(1)), Some(end));
+        assert_eq!(layers.tick(&root, end), None);
+        assert_eq!(kids.Count()?, 2);
+        st.pal.dark = !st.pal.dark;
+        paint(&mut layers, &st, time)?;
+        assert_eq!(kids.Count()?, 3);
+        paint(&mut layers, &st, Duration::ZERO)?;
+        assert_eq!(kids.Count()?, 2);
+        st.cfg.desktop.wall_kind = LivingWall::Aurora;
+        paint(&mut layers, &st, Duration::ZERO)?;
+        assert!(layers.fading.is_none());
+        layers.clear(&root)?;
+        assert_eq!(kids.Count()?, 1);
+        Ok(())
+    }
 
     #[test]
     fn folders_and_files_never_overlap_tall_apps_shelf() {

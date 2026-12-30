@@ -34,8 +34,8 @@
 
   document.querySelectorAll('[data-set-theme], [data-swatch-theme]').forEach((btn) => {
     const id = btn.dataset.setTheme || btn.dataset.swatchTheme;
-    btn.addEventListener('mouseenter', () => syncThemeUI(id));
-    btn.addEventListener('mouseleave', () => syncThemeUI(savedTheme));
+    btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') syncThemeUI(id); });
+    btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') syncThemeUI(savedTheme); });
     btn.addEventListener('click', () => applyTheme(id));
   });
   syncThemeUI(savedTheme);
@@ -60,75 +60,182 @@
     });
   }
 
-  // 2. Interactive Hero Mizu Desktop Simulator
-  const PRESETS = {
-    ghibli: {
-      name: 'Ghibli Sky',
-      wall: 'radial-gradient(circle at 22% 20%, rgba(125, 211, 252, 0.72), transparent 50%), radial-gradient(circle at 80% 30%, rgba(254, 240, 138, 0.55), transparent 52%), linear-gradient(155deg, #0c4a6e 0%, #0284c7 52%, #38bdf8 100%)',
-      lightDock: true,
-      pillText: 'Spirited Horizon · Live Lyrics',
-    },
-    aurora: {
-      name: 'Aurora Frost',
-      wall: 'radial-gradient(circle at 20% 24%, rgba(56, 189, 248, 0.52), transparent 48%), radial-gradient(circle at 82% 26%, rgba(16, 185, 129, 0.45), transparent 48%), linear-gradient(155deg, #081220 0%, #0f293a 56%, #0b2c2a 100%)',
-      lightDock: false,
-      pillText: 'Northern Pulse · 5-Band Audio',
-    },
-    sunset: {
-      name: 'Sunset Ribbons',
-      wall: 'radial-gradient(circle at 18% 22%, rgba(251, 146, 60, 0.65), transparent 48%), radial-gradient(circle at 84% 28%, rgba(244, 63, 94, 0.58), transparent 50%), linear-gradient(155deg, #2b1222 0%, #6b1d3a 54%, #c2410c 100%)',
-      lightDock: false,
-      pillText: 'Golden Hour · Timer 24:10',
-    },
-    velvet: {
-      name: 'Velvet Cards',
-      wall: 'radial-gradient(circle at 24% 20%, rgba(167, 139, 250, 0.55), transparent 48%), radial-gradient(circle at 80% 72%, rgba(236, 72, 153, 0.42), transparent 52%), linear-gradient(155deg, #0f0d1f 0%, #1e1b4b 54%, #311042 100%)',
-      lightDock: false,
-      pillText: 'Midnight Synth · Focus Mode',
-    },
-  };
-
-  const MODES = {
-    themes: { badge: 'THEME STUDIO · 16 PRESETS', title: 'Mizu 1.0 · DirectComposition · Theme Studio', companion: 'Patrolling dock rim · 60fps' },
-    pill: { badge: 'LIVE PILL · MUSIC & ALERTS', title: 'Mizu 1.0 · Dynamic Pill · Lyrics & Login Codes', companion: 'Bouncing to 5-band audio beat' },
-    wall: { badge: 'LIVING WALLPAPER · GPU', title: 'Mizu 1.0 · Audio-Reactive Desktop Canvas', companion: 'Ambient parallax & time-of-day glow' },
-    companion: { badge: 'COMPANION · DOCK PET', title: 'Mizu 1.0 · Interactive Desktop Companion', companion: 'Dancing · Ready for notifications!' },
-  };
-
+  // Keep interaction feedback instant when motion is disabled.
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const monitor = document.querySelector('.studio-monitor');
   const stage = document.getElementById('mizu-stage');
-  const monTitle = document.getElementById('monitor-title');
-  const modeBadge = document.getElementById('stage-mode-badge');
-  const pillLabel = document.getElementById('stage-pill-label');
-  const companionEl = document.getElementById('companion-sprite');
-  const dockIslands = document.querySelectorAll('#mizu-stage .sim-island');
+  const pause = monitor.querySelector('.motion-control');
+  let paused = false;
+  function motionState() {
+    monitor.classList.toggle('paused', paused);
+    pause.hidden = reduced.matches;
+    pause.title = paused ? 'Resume preview motion' : 'Pause preview motion';
+    pause.setAttribute('aria-label', pause.title);
+    if (paused || reduced.matches) {
+      monitor.getAnimations({ subtree: true }).forEach(a => {
+        if (!a.animationName) a.cancel();
+      });
+    }
+  }
+  pause.addEventListener('click', () => {
+    paused = !paused;
+    motionState();
+  });
+  reduced.addEventListener('change', motionState);
+  motionState();
 
-  let activePreset = 'aurora';
-  function applyStagePreset(key) {
-    const p = PRESETS[key] || PRESETS.aurora;
-    activePreset = key;
-    if (stage) stage.style.background = p.wall;
-    if (pillLabel) pillLabel.textContent = p.pillText;
-    dockIslands.forEach((el) => el.classList.toggle('light-glass', p.lightDock));
-    document.querySelectorAll('.mini-preset').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.preset === key);
-    });
+  const ease = 'cubic-bezier(.2,.78,.2,1)';
+  function reveal(el, frames, duration = 270, delay = 0) {
+    if (!el.animate || reduced.matches || (paused && monitor.contains(el))) return;
+    el.animate(frames, { duration, delay, easing: ease, fill: 'backwards' });
+  }
+  function select(el, on) {
+    el.classList.toggle('active', on);
+    el.setAttribute('aria-pressed', String(on));
+  }
+  function options(selector, key, update) {
+    const buttons = [...monitor.querySelectorAll(selector)];
+    const choose = button => {
+      buttons.forEach(b => select(b, b === button));
+      update(button.dataset[key], button);
+    };
+    buttons.forEach(b => b.addEventListener('click', () => choose(b)));
+    choose(buttons.find(b => b.classList.contains('active')) || buttons[0]);
+    return choose;
   }
 
-  document.querySelectorAll('.mini-preset').forEach((btn) => {
-    btn.addEventListener('mouseenter', () => applyStagePreset(btn.dataset.preset));
-    btn.addEventListener('click', () => applyStagePreset(btn.dataset.preset));
-  });
+  const presets = {
+    ghibli: ['#58baf5', '#fef0b5', '#3176b6', 'Sky Lanterns'],
+    aurora: ['#407fee', '#14c9ba', '#0c1834', 'Northern Pulse'],
+    sunset: ['#ffa24b', '#fd4b84', '#501338', 'Golden Hour'],
+    velvet: ['#854dff', '#ef68d9', '#1c1144', 'Midnight Synth'],
+  };
+  const pill = stage.querySelector('.stage-pill');
+  const pillLabel = document.getElementById('stage-pill-label');
+  let preset = 'aurora';
+  let activity = 'music';
+  let activeApp;
+  function updatePill() {
+    const kind = activeApp ? 'app' : stage.dataset.mode === 'pill' ? activity : 'music';
+    const title = { music: presets[preset][3], timer: 'Focus · 24:10 remaining', code: 'Login code · 482 913', app: activeApp }[kind];
+    if (pillLabel.textContent === title && pill.dataset.kind === kind) return;
+    const width = pill.getBoundingClientRect().width;
+    pill.getAnimations().forEach(a => a.cancel());
+    pill.dataset.kind = kind;
+    pillLabel.textContent = title;
+    // Only this small, isolated flex item changes width. Keep glyphs undistorted.
+    const target = pill.getBoundingClientRect().width;
+    if (Math.abs(width - target) > 1) {
+      reveal(pill, [{width: width + 'px'}, {width: target + 'px'}], 280);
+    }
+    reveal(pillLabel, [{opacity: 0, transform: 'translateY(4px)'}, {opacity: 1, transform: 'none'}], 220);
+  }
+  const apps = [...stage.querySelectorAll('.sim-app')];
+  function clearApp() {
+    activeApp = null;
+    apps.forEach(a => select(a, false));
+  }
+  apps.forEach(app => app.addEventListener('click', () => {
+    const wasActive = app.classList.contains('active');
+    clearApp();
+    if (!wasActive) {
+      select(app, true);
+      activeApp = app.getAttribute('aria-label');
+      pill.style.setProperty('--app-icon', 'url("' + app.firstElementChild.src + '")');
+      reveal(app, [{transform:'translateY(0)'}, {transform:'translateY(-11px)', offset:.38}, {transform:'translateY(0)'}], 410);
+    }
+    updatePill();
+  }));
 
-  document.querySelectorAll('.dock-tab').forEach((tab) => {
-    tab.addEventListener('click', () => {
-      const m = MODES[tab.dataset.mode] || MODES.themes;
-      document.querySelectorAll('.dock-tab').forEach((t) => t.classList.toggle('active', t === tab));
-      if (modeBadge) modeBadge.textContent = m.badge;
-      if (monTitle) monTitle.textContent = m.title;
-      if (companionEl) companionEl.textContent = `✦ ${m.companion}`;
+  let sky = stage.querySelector('.stage-sky');
+  const setPreset = options('.mini-preset', 'preset', key => {
+    if (key === preset && sky.style.background) {
+      clearApp();
+      updatePill();
+      return;
+    }
+    const [left, right, base] = presets[key];
+    const next = sky.cloneNode(false);
+    next.style.background = 'radial-gradient(ellipse at 15% 35%, ' + left + ', transparent 66%),' +
+      'radial-gradient(ellipse at 90% 43%, ' + right + ', transparent 62%),' + base;
+    // One outgoing sky at most, even when sweeping across the presets.
+    stage.querySelector('.outgoing')?.remove();
+    sky.before(next);
+    const old = sky;
+    sky = next;
+    if (old.style.background && !reduced.matches && !paused && old.animate) {
+      old.classList.add('outgoing');
+      const fade = old.animate({ opacity: [1, 0] }, {duration: 320, easing: ease});
+      fade.onfinish = fade.oncancel = () => old.remove();
+    } else old.remove();
+    preset = key;
+    stage.classList.toggle('daylight', key === 'ghibli');
+    clearApp();
+    updatePill();
+  });
+  stage.querySelectorAll('.mini-preset').forEach(b => {
+    b.addEventListener('pointerenter', e => {
+      if (e.pointerType === 'mouse' && preset !== b.dataset.preset) setPreset(b);
     });
   });
-  applyStagePreset(activePreset);
+
+  options('[data-activity]', 'activity', key => {
+    activity = key;
+    clearApp();
+    updatePill();
+  });
+  const pet = document.querySelector('.companion-sprite');
+  options('button[data-pose]', 'pose', pose => { pet.dataset.pose = pose; });
+  const depth = document.getElementById('wave-depth');
+  const waves = stage.querySelector('.stage-waves');
+  function updateDepth() {
+    const value = depth.valueAsNumber;
+    stage.querySelector('output').value = value + '%';
+    waves.style.setProperty('--depth', .32 + value / 100);
+    waves.style.opacity = .24 + value * .0076;
+  }
+  depth.addEventListener('input', updateDepth);
+  updateDepth();
+  stage.addEventListener('pointermove', e => {
+    if (paused || reduced.matches || stage.dataset.mode !== 'wall' || e.pointerType !== 'mouse') return;
+    const r = stage.getBoundingClientRect();
+    waves.style.setProperty('--pan', ((e.clientX - r.left) / r.width - .5) * 42 + 'px');
+  });
+  stage.addEventListener('pointerleave', () => waves.style.removeProperty('--pan'));
+
+  options('.dock-tab', 'mode', (mode, button) => {
+    stage.dataset.mode = mode;
+    document.getElementById('monitor-title').textContent = 'Mizu · ' + button.textContent;
+    monitor.style.setProperty('--tab', [...button.parentElement.children].indexOf(button));
+    stage.querySelectorAll('[data-panel]').forEach(panel => {
+      const wasHidden = panel.hidden;
+      panel.hidden = panel.dataset.panel !== mode;
+      if (wasHidden && !panel.hidden) reveal(panel, [{ opacity: 0, transform: 'translateY(8px) scale(.97)' }, { opacity: 1, transform: 'none' }]);
+    });
+    pet.hidden = mode !== 'companion';
+    clearApp();
+    updatePill();
+  });
+
+  // Only animate visible regions. Content remains readable without JS or IntersectionObserver.
+  if ('IntersectionObserver' in window) {
+    const visibility = new IntersectionObserver(([entry]) => {
+      monitor.classList.toggle('offscreen', !entry.isIntersecting);
+    });
+    visibility.observe(monitor);
+    const entrance = new IntersectionObserver(entries => {
+      entries.forEach(({target, isIntersecting}) => {
+        if (!isIntersecting) return;
+        entrance.unobserve(target);
+        if (target.matches(':focus-within')) return;
+        const index = [...target.parentElement.children].indexOf(target);
+        reveal(target, [{ opacity: .15, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 440, Math.min(index, 3) * 42);
+      });
+    }, {rootMargin: '0px 0px 30px'});
+    document.querySelectorAll('.section-head, .feature-card, .metric-card, .panel-card, .shortcut-panel, .more-app-card, .cta-banner').forEach(el => {
+      if (el.getBoundingClientRect().top >= innerHeight) entrance.observe(el);
+    });
+  }
 
   // 3. Real Rendered Mizu Screenshot & All-16-Themes Showcase Switcher
   const SHOTS = {
@@ -140,7 +247,7 @@
     grid16: {
       src: './assets/themes-all-16.jpg',
       alt: 'All 16 Mizu themes rendered with their Smart Living Wallpapers',
-      caption: 'All 16 Mizu themes with their matched Smart Living Wallpapers — click or hover any theme chip on the left to zoom in.',
+      caption: 'All 16 Mizu themes with their matched Smart Living Wallpapers — select a theme or open the image to zoom in.',
     },
     bar: {
       src: './assets/shot-bar.png',
@@ -159,39 +266,114 @@
     },
   };
 
-  const shotImg = document.getElementById('showcase-shot');
-  const shotCap = document.getElementById('showcase-caption');
-  const shotTabs = document.querySelectorAll('.shot-tab');
-  const themeChips = document.querySelectorAll('[data-mizu-theme]');
-
-  function showShot(key) {
-    const s = SHOTS[key];
-    if (!s || !shotImg) return;
-    shotTabs.forEach((b) => b.classList.toggle('active', b.dataset.shot === key));
-    themeChips.forEach((c) => c.classList.remove('active'));
-    shotImg.src = s.src;
-    shotImg.alt = s.alt;
-    if (shotCap) shotCap.textContent = s.caption;
+  const frame = document.querySelector('.shot-frame');
+  const caption = document.getElementById('showcase-caption');
+  const dialog = document.querySelector('.preview-dialog');
+  const preview = dialog.querySelector('.preview-image');
+  const gallery = [...document.querySelectorAll('[data-mizu-theme], .shot-tab')];
+  let current = gallery.find(b => b.classList.contains('active'));
+  let pending = null;
+  function displayPreview() {
+    const image = frame.querySelector('#showcase-shot').cloneNode();
+    image.removeAttribute('id');
+    image.loading = 'eager';
+    preview.replaceChildren(image);
+    dialog.querySelector('strong').textContent = current.textContent.trim();
   }
-
-  function showMizuTheme(slug, label) {
-    if (!shotImg) return;
-    shotTabs.forEach((b) => b.classList.remove('active'));
-    themeChips.forEach((c) => c.classList.toggle('active', c.dataset.mizuTheme === slug));
-    shotImg.src = `./assets/themes/${slug}.jpg`;
-    shotImg.alt = `${label} — Mizu theme with Smart Living Wallpaper`;
-    if (shotCap) shotCap.textContent = `${label} — Real 1440×810 Direct2D render showing its matched Smart Living Wallpaper, floating dock, and glass Quick Settings.`;
+  async function showShot(button) {
+    if (button === pending) return;
+    pending = button;
+    if (button === current) {
+      pending = null;
+      caption.textContent = caption.dataset.last || caption.textContent;
+      return;
+    }
+    const slug = button.dataset.mizuTheme;
+    const label = button.textContent.trim();
+    const shot = SHOTS[button.dataset.shot] || {
+      src: './assets/themes/' + slug + '.jpg',
+      alt: label + ' with its matching Mizu wallpaper, dock and Quick Settings',
+      caption: label + ' · Smart Living Wallpaper, floating dock and glass Quick Settings.',
+    };
+    const image = new Image();
+    image.src = shot.src;
+    image.alt = shot.alt;
+    image.id = 'showcase-shot';
+    // Decode before swapping. A slow request must never replace a newer selection.
+    try {
+      await image.decode();
+    } catch {
+      if (button === pending) {
+        pending = null;
+        caption.textContent = 'Preview unavailable. Choose another image or try again.';
+      }
+      return;
+    }
+    if (button !== pending) return;
+    pending = null;
+    current = button;
+    gallery.forEach(b => select(b, b === button));
+    frame.querySelector('.outgoing')?.remove();
+    const old = frame.querySelector('#showcase-shot');
+    old.removeAttribute('id');
+    old.className = 'outgoing';
+    old.alt = '';
+    old.before(image);
+    if (old.animate && !reduced.matches && !dialog.open) {
+      const fade = old.animate({opacity: [1, 0]}, {duration: 260, easing: ease});
+      fade.onfinish = fade.oncancel = () => old.remove();
+    } else old.remove();
+    caption.textContent = caption.dataset.last = shot.caption;
+    if (dialog.open) {
+      displayPreview();
+      reveal(preview, [{opacity: .55}, {opacity: 1}], 190);
+    }
   }
-
-  shotTabs.forEach((btn) => {
-    btn.addEventListener('click', () => showShot(btn.dataset.shot));
+  caption.dataset.last = caption.textContent;
+  gallery.forEach(button => {
+    select(button, button === current);
+    if (button.dataset.mizuTheme) {
+      button.addEventListener('pointerenter', e => {
+        if (e.pointerType === 'mouse' && !dialog.open) showShot(button);
+      });
+    }
+    button.addEventListener('click', () => showShot(button));
   });
+  frame.addEventListener('click', () => {
+    displayPreview();
+    dialog.showModal();
+    reveal(dialog, [{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}]);
+  });
+  function step(direction) {
+    const index = gallery.indexOf(pending || current);
+    showShot(gallery[(index + direction + gallery.length) % gallery.length]);
+  }
+  dialog.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => step(Number(b.dataset.step))));
+  dialog.querySelector('.close-preview').addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', e => {
+    if (e.target === dialog) dialog.close();
+  });
+  dialog.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault();
+      step(e.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
+  dialog.addEventListener('close', () => preview.replaceChildren());
 
-  themeChips.forEach((chip) => {
-    const slug = chip.dataset.mizuTheme;
-    const label = chip.textContent.trim();
-    chip.addEventListener('mouseenter', () => showMizuTheme(slug, label));
-    chip.addEventListener('click', () => showMizuTheme(slug, label));
+  // The groups use native buttons. Left/right and Home/End offer direct navigation.
+  document.querySelectorAll('.monitor-dock, .stage-swatches, .demo-options, .mizu-themes-list, .shot-tabs, .shortcut-tabs').forEach(group => {
+    group.addEventListener('keydown', e => {
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const items = [...group.querySelectorAll('button')];
+      const i = items.indexOf(e.target);
+      const target = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: items.length - 1}[e.key];
+      if (target === undefined || i < 0) return;
+      e.preventDefault();
+      const button = items[(target + items.length) % items.length];
+      button.focus();
+      button.click();
+    });
   });
 
   // 4. Tabbed Shortcuts / Mouse / CLI / Backup Reference
@@ -243,10 +425,14 @@
     scBody.innerHTML = rows
       .map(([desc, kbd]) => `<div class="sc-row"><span class="sc-desc">${desc}</span><span class="kbd-pill">${kbd}</span></div>`)
       .join('');
-    document.querySelectorAll('.sc-tab').forEach((t) => t.classList.toggle('active', t.dataset.refTab === tabId));
+    document.querySelectorAll('.sc-tab').forEach((t) => select(t, t.dataset.refTab === tabId));
   }
   document.querySelectorAll('.sc-tab').forEach((t) => {
-    t.addEventListener('click', () => renderRef(t.dataset.refTab));
+    t.addEventListener('click', () => {
+      if (t.classList.contains('active')) return;
+      renderRef(t.dataset.refTab);
+      reveal(scBody, [{opacity: .3, transform: 'translateY(5px)'}, {opacity: 1, transform: 'none'}], 210);
+    });
   });
   renderRef('keyboard');
 

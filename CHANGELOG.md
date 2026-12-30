@@ -2,6 +2,15 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.4
+
+- Settings switches spring into place, selection highlights glide between options, and buttons and sliders respond to presses.
+- The Dynamic Pill rolls digits for volume, brightness and timers. Album art, copy confirmations and timer completion have new transitions.
+- Dock icons move aside as you hover. Dragging an icon lifts it and highlights its destination. Glass edges catch the light as the pointer moves.
+- Theme Studio animates selection across all 16 themes. Wallpapers crossfade, shelves move into their new positions and the desktop indicator glides between dots.
+- Reduced motion and battery saver limit the new effects.
+- The website adds interactive demos for the dock, Dynamic Pill, animated wallpapers and desktop companion, plus a larger screenshot gallery.
+
 ## 1.0.1
 
 ### Visual & Brand Polish

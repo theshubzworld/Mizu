@@ -1,5 +1,6 @@
 //! The controls. A view is a function that draws itself and says what can be clicked;
 //! anything that has to move is declared here and carried out by the compositor.
+use crate::controls::{Control, Face, Label, Readout};
 use crate::state::*;
 use smooth_compose::reading::starts_rtl;
 use smooth_compose::{Align, Bitmap, Painter, TextStyle};
@@ -203,6 +204,8 @@ const BADGE: Color = smooth_core::color::rgb(0xd92d3a);
 #[derive(Clone)]
 pub enum Drawn {
     Icon(Rc<Bitmap>, f32),
+    Cover(Rc<Bitmap>),
+    CopyStatus(bool),
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
@@ -221,6 +224,8 @@ impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
         match (self, o) {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
+            (Drawn::Cover(a), Drawn::Cover(b)) => Rc::ptr_eq(a, b),
+            (Drawn::CopyStatus(a), Drawn::CopyStatus(b)) => a == b,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) | (Drawn::Squares, Drawn::Squares) => true,
@@ -232,6 +237,8 @@ impl PartialEq for Drawn {
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
+    pub controls: Vec<Control>,
+    pub readout: Option<Readout>,
     pub spots: Vec<Spot>,
     /// Full cells, including the spaces between shortcuts and the end of the last row.
     pub pin_cells: Vec<Rect>,
@@ -260,6 +267,9 @@ impl Out {
     /// The same on a page of width `w` that is laid out from right to left.
     fn mirror(&mut self, w: f32) {
         let flip = |r: &mut Rect| *r = r.mirror(w);
+        for control in &mut self.controls {
+            control.mirror(w);
+        }
         self.spots.iter_mut().for_each(|s| flip(&mut s.r));
         self.sprites.iter_mut().for_each(|s| flip(&mut s.r));
         self.thumbs.iter_mut().for_each(|t| flip(&mut t.1));
@@ -272,6 +282,8 @@ impl Out {
 }
 
 pub struct Ui<'a, 'p> {
+    /// Only the live compositor can draw the moving pieces. Snapshots paint the final state.
+    pub animate_controls: bool,
     pub p: &'a mut Painter<'p>,
     pub st: &'a State,
     pub c: Palette,
@@ -299,7 +311,7 @@ pub enum Kind {
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         p.mirror(st.rtl);
-        Ui { p, st, c: st.pal, out: Out::default(), ctx }
+        Ui { p, st, c: st.pal, out: Out::default(), ctx, animate_controls: false }
     }
     /// What the view declared, where it really is on the page. Until then all places count from the side where one begins to
     /// read; whoever paints afterwards means the real ones too.
@@ -390,6 +402,11 @@ impl<'a, 'p> Ui<'a, 'p> {
             Kind::Quiet => (Color::BLACK.alpha(0.0), self.c.dim),
         };
         let q = (r.h / 2.0).min(14.0);
+        if self.animate_controls && glyph.is_none() && kind != Kind::Quiet && r.w > 16.0 {
+            let face = Face::Button(Label::new(rect(8.0, 0.0, r.w - 16.0, r.h), label, 13.0, 600, fg));
+            self.control(r, r, bg, face);
+            return self.spot(r, label, q, act);
+        }
         if kind == Kind::Normal {
             self.plate(r, q, bg);
         } else {
@@ -408,19 +425,50 @@ impl<'a, 'p> Ui<'a, 'p> {
         }
         self.spot(r, label, q, act)
     }
+    pub fn control(&mut self, bounds: Rect, fill: Rect, color: Color, face: Face) {
+        self.out.controls.push(Control { index: self.out.spots.len(), bounds, fill, color, face });
+    }
+    /// Keep separators fixed. Leave localized and bidirectional strings to DirectWrite
+    /// as a single run when splitting would change reading order or shaping.
+    pub fn number(&mut self, text: &str, r: Rect, size: f32) {
+        if !self.animate_controls || self.p.mirrored() || !text.bytes().all(|b| b.is_ascii_digit() || matches!(b, b':' | b'%')) {
+            return self.text(text, r, size, 600, self.c.text);
+        }
+        let mut digits = vec![];
+        let mut x = r.right();
+        for ch in text.chars().rev() {
+            let glyph = ch.to_string();
+            let w = self.p.measure(&glyph, size, 600);
+            x -= w;
+            // Padding protects against subpixel rounding of the individual layers.
+            let cell = rect(x - 1.0, r.cy() - size * 0.78, w + 2.0, size * 1.56);
+            if ch.is_ascii_digit() {
+                digits.push(Label::new(cell, &glyph, size, 600, self.c.text));
+            } else {
+                self.center(&glyph, cell, size, 600, self.c.text);
+            }
+        }
+        let value = text.bytes().filter(u8::is_ascii_digit).fold(0_u64, |n, b| n.saturating_mul(10).saturating_add((b - b'0') as u64));
+        self.out.readout = Some(Readout { digits, value });
+    }
     /// The whole row is interactive. Padding positions only the switch itself.
     pub fn toggle(&mut self, r: Rect, pad: f32, radius: f32, on: bool, label: &str, act: Act) {
         self.draw_toggle(r, pad, on);
         self.spot(r, label, radius, act).role = Role::Toggle(on);
     }
-    fn draw_toggle(&self, r: Rect, pad: f32, on: bool) {
+    fn draw_toggle(&mut self, r: Rect, pad: f32, on: bool) {
         let t = rect(r.right() - pad - 42.0, r.cy() - 12.0, 42.0, 24.0);
+        let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
+        if self.animate_controls {
+            self.plate(t, 12.0, self.c.track);
+            self.control(t, rect(x - 8.5, t.cy() - 8.5, 17.0, 17.0), if on { self.c.on_accent } else { self.c.dim }, Face::Toggle(on));
+            return;
+        }
         if on {
             self.p.fill(t, 12.0, self.c.accent);
         } else {
             self.plate(t, 12.0, self.c.track);
         }
-        let x = if on { t.right() - 12.0 } else { t.x + 12.0 };
         self.p.circle(x, t.cy(), 8.5, if on { self.c.on_accent } else { self.c.dim });
     }
     /// A thick slider with an icon inside.
@@ -429,7 +477,11 @@ impl<'a, 'p> Ui<'a, 'p> {
         let q = r.h / 2.0;
         self.plate(r, q, self.c.track);
         let fill = rect(r.x, r.y, (r.h + (r.w - r.h) * v).max(r.h), r.h);
-        self.p.fill(fill, q, self.c.accent);
+        if self.animate_controls && glyph.is_none() {
+            self.control(r, fill, self.c.accent, Face::Level);
+        } else {
+            self.p.fill(fill, q, self.c.accent);
+        }
         if let Some(gl) = glyph {
             self.p.icon(gl, rect(r.x, r.y, r.h, r.h), (r.h * 0.44).min(17.0), self.c.on_accent);
         }
@@ -438,6 +490,23 @@ impl<'a, 'p> Ui<'a, 'p> {
         s.glow = None;
         s.value = v;
         s
+    }
+    /// One outline per gallery. The first radio button identifies the grid even
+    /// when a live preview moves the selection to another row.
+    pub fn gallery(&mut self, index: usize, line: f32) {
+        let cells = &self.out.spots[index..];
+        let Some(active) = cells.iter().find(|s| s.role == Role::Radio(true)) else { return };
+        let radius = active.glow.unwrap_or(0.0);
+        if !self.animate_controls {
+            self.p.stroke(active.r, radius, line, self.c.accent);
+            return;
+        }
+        let mut bounds = cells[0].r;
+        for cell in cells {
+            bounds.w = bounds.w.max(cell.r.right() - bounds.x);
+            bounds.h = bounds.h.max(cell.r.bottom() - bounds.y);
+        }
+        self.out.controls.push(Control { index, bounds, fill: active.r, color: self.c.accent, face: Face::Gallery { radius, line } });
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
         self.plate(r, 12.0, self.c.well);
@@ -449,15 +518,34 @@ impl<'a, 'p> Ui<'a, 'p> {
         let even = (left.w - 3.0 * (n - 1.0)) / n;
         let spare = even - need.iter().sum::<f32>() / n;
         let fair = spare < 0.0 || need.iter().all(|w| *w <= even);
+        let index = self.out.spots.len();
+        let mut cells = vec![];
+        let mut selected = None;
         for ((label, on, act), need) in items.iter().zip(need) {
             let cell = left.cut_left(if fair { even } else { need + spare });
             left.cut_left(3.0);
-            if *on {
-                self.p.fill(cell, 9.5, back);
+            let weight = if *on { 600 } else { 400 };
+            let col = if *on { ink } else { self.c.dim };
+            if self.animate_controls {
+                if *on {
+                    selected = Some(cell);
+                }
+                cells.push(Label::new(cell.inset(4.0, 0.0).offset(-r.x, -r.y), label, 12.5, weight, col));
+            } else {
+                if *on {
+                    self.p.fill(cell, 9.5, back);
+                }
+                self.center(label, cell.inset(4.0, 0.0), 12.5, weight, col);
             }
-            self.center(label, cell.inset(4.0, 0.0), 12.5, if *on { 600 } else { 400 }, if *on { ink } else { self.c.dim });
             let s = self.spot(cell, label, 9.5, act.clone());
             s.role = Role::Radio(*on);
+        }
+        if let Some(fill) = selected {
+            self.out.controls.push(Control { index, bounds: r, fill, color: back, face: Face::Segments(cells) });
+        } else {
+            for cell in cells {
+                self.p.text(&cell.text, cell.r.offset(r.x, r.y), cell.style);
+            }
         }
     }
     pub fn field(&mut self, r: Rect, f: Field, placeholder: &str, glyph: Option<char>, size: f32) {
@@ -628,6 +716,8 @@ pub fn draw_app_mark(p: &Painter, c: &Palette, r: Rect) {
 pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
     match d {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
+        Drawn::Cover(b) => p.image(b, r, 9.0, 1.0),
+        Drawn::CopyStatus(done) => p.icon(if *done { g::CHECK } else { g::COPY }, r, 14.0, if *done { c.good } else { c.dim }),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Mark => draw_app_mark(p, c, r),
@@ -673,7 +763,7 @@ pub mod tests {
 
     /// Draws views out of sight, to see what they record.
     pub struct Easel {
-        gfx: Rc<smooth_compose::Gfx>,
+        pub(crate) gfx: Rc<smooth_compose::Gfx>,
         _queue: DispatcherQueueController,
     }
     impl Easel {

@@ -596,13 +596,7 @@ pub fn draw_rail(ui: &mut Ui) {
         _ if compact => 6.0,
         _ => 10.0,
     };
-    let pad_r = if compact {
-        6.0
-    } else if ribbons {
-        6.0
-    } else {
-        9.0
-    };
+    let pad_r = if compact || ribbons { 6.0 } else { 9.0 };
     let mut col = rect(a.x + pad_l, a.y + pad_y, (a.w - pad_l - pad_r).max(1.0), (a.h - pad_y * 2.0).max(1.0));
     let row_h = col.h / RailTab::ALL.len() as f32;
 

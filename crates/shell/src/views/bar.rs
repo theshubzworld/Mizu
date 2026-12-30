@@ -95,6 +95,14 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
             ui.text(s, r.offset(0.0, -up), size, weight, col)
         });
     }
+    fn number(&mut self, s: &str, like: &str, size: f32) {
+        let w = self.wide(s, size, 600).max(self.wide(like, size, 600)).ceil() + 1.0;
+        let sh = self.sh;
+        self.add(w, |ui, r| {
+            let up = if size < 14.0 { sh.baseline(s, size, 600) - sh.baseline("0", 13.0, 400) } else { 0.0 };
+            ui.number(s, r.offset(0.0, -up), size);
+        });
+    }
     fn wide(&self, s: &str, size: f32, weight: u16) -> f32 {
         self.sh.measure(s, size, weight, None).0
     }
@@ -568,9 +576,12 @@ fn desks(f: &mut Flow, st: &State) {
             s.role = Role::Radio(on);
             s.tip = Some(name);
             if st.cfg.bar.desktops == Desks::Dots {
-                let (w, col) = if on { (20.0, c.accent) } else { (7.0, c.faint) };
-                // It keeps its identity, so it stretches when it becomes the one that is shown.
-                return ui.out.sprites.push(Sprite { key: format!("desk:{}", d.id), r: cell(r, edge, w, 7.0), draw: Drawn::Dot(col), badge: None, magnify: false });
+                // Each dot keeps its position in the row as the accent travels over it.
+                ui.out.sprites.push(Sprite { key: format!("desk:{}", d.id), r: r.center(7.0, 7.0), draw: Drawn::Dot(c.faint), badge: None, magnify: false });
+                if on {
+                    ui.out.sprites.push(Sprite { key: "active-desktop".into(), r: cell(r, edge, 20.0, 7.0), draw: Drawn::Dot(c.accent), badge: None, magnify: false });
+                }
+                return;
             }
             if on {
                 ui.p.fill(r.center(22.0, 22.0), 11.0, c.accent);
@@ -1115,7 +1126,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     c.faint
                 };
-                ui.out.sprites.push(Sprite { key: format!("dot:{key}"), r: mark(r, edge, edge.turn(r.center_point()).0 - w / 2.0, w), draw: Drawn::Dot(col), badge: None, magnify: false });
+                // A shared identity lets the compositor glide the active mark between
+                // apps. Progress bars and attention badges stay with their owner.
+                let mark_key = if on && !alert && st.moves() && !st.saving() && c.edge.is_none() { "active-app:".to_owned() } else { format!("dot:{key}") };
+                ui.out.sprites.push(Sprite { key: mark_key, r: mark(r, edge, edge.turn(r.center_point()).0 - w / 2.0, w), draw: Drawn::Dot(col), badge: None, magnify: false });
             }
         });
     }
@@ -1298,6 +1312,9 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             f.add(30.0, |ui, r| {
                 let r = r.center(30.0, 30.0);
                 match &st.cover {
+                    Some(k) if ui.animate_controls => {
+                        ui.out.sprites.push(Sprite { key: "pill-cover".into(), r, draw: Drawn::Cover(k.1.clone()), badge: None, magnify: false });
+                    }
                     Some(k) => ui.p.image(&k.1, r, 9.0, 1.0),
                     None => ui.picture(&IconRef::App(t.app.clone()), r),
                 }
@@ -1358,7 +1375,7 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             });
             f.gap(10.0);
             let like = if t.counts_up() { time.replace(|c: char| c.is_ascii_digit(), "0") } else { countdown(t.total) };
-            f.sized(&time, &like, 15.0, 600, c.text);
+            f.number(&time, &like, 15.0);
             f.gap(8.0);
             f.text(
                 if t.paused.is_some() {
@@ -1442,7 +1459,14 @@ fn says(f: &mut Flow, st: &State, ctx: Ctx, what: Pill, wide: f32) {
             let digits = spaced(&k.digits);
             f.add(f.sh.typed(&digits, 16.0, 600, false).ceil() + 1.0, |ui, r| ui.p.typed(&digits, r, 16.0, 600, c.text, false));
             f.gap(10.0);
-            f.icon(if k.copied { g::CHECK } else { g::COPY }, 14.0, if k.copied { c.good } else { c.dim });
+            f.add(16.0, |ui, r| {
+                let draw = Drawn::CopyStatus(k.copied);
+                if ui.animate_controls {
+                    ui.out.sprites.push(Sprite { key: "pill-copy".into(), r: r.center(16.0, 20.0), draw, badge: None, magnify: false });
+                } else {
+                    draw_sprite(ui.p, &ui.c, &draw, r);
+                }
+            });
             f.gap(18.0);
         }
         Pill::Volume => {
@@ -1653,10 +1677,15 @@ fn level(f: &mut Flow, v: f32, wide: f32) {
     f.add(if room < 80.0 { 130.0 } else { room }, |ui, r| {
         let b = rect(r.x, r.cy() - 3.0, r.w, 6.0);
         ui.p.fill(b, 3.0, c.track);
-        ui.p.fill(rect(b.x, b.y, (b.w * v).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h), 3.0, c.accent);
+        let fill = rect(b.x, b.y, (b.w * v.clamp(0.0, 1.0)).max(if v > 0.0 { 6.0 } else { 0.0 }), b.h);
+        if ui.animate_controls {
+            ui.control(b, fill, c.accent, crate::controls::Face::Level);
+        } else {
+            ui.p.fill(fill, 3.0, c.accent);
+        }
     });
     f.gap(12.0);
-    f.sized(&percent(v), "100%", 13.0, 600, c.text);
+    f.number(&percent(v), "100%", 13.0);
     f.gap(16.0);
 }
 

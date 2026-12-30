@@ -148,6 +148,14 @@ pub const RESTS: Duration = Duration::from_secs(4);
 
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
+
+/// Visual attraction within 16 logical pixels of the chosen slot. The pointer
+/// itself still decides ordering, so the effect cannot move a drop threshold.
+fn magnetic_center(at: f32, centre: f32) -> f32 {
+    let d = centre - at;
+    let near = (1.0 - d.abs() / 16.0).clamp(0.0, 1.0);
+    at + d * 0.72 * near * near * (3.0 - 2.0 * near)
+}
 /// How long an app rests on another one before the folder of the two shows.
 const GROUP_DELAY: u64 = 220;
 const ISLAND_DRAG: f32 = 9.0;
@@ -395,6 +403,7 @@ impl App {
                         let place = *place;
                         self.hide_tip();
                         self.feel(n, Slot::Bar(Island::Apps), place, None);
+                        self.point(n, None);
                         self.grab = Grab::App(key, h);
                         self.drag_app(n, at);
                     }
@@ -575,12 +584,18 @@ impl App {
             }
             self.edge = edge;
         }
-        let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        if let Some((w, Slot::Bar(_), _)) = self.hover.filter(|h| h.0 != win) {
+            if let Some(k) = self.index(w) {
+                self.screens[k].track_bar(&self.st, self.motion, None);
+            }
+        }
+        let island = match hit {
+            Some((_, Slot::Bar(i), _)) => Some(i),
+            _ => None,
+        };
+        self.screens[n].track_bar(&self.st, self.motion, island.zip(at));
         self.point_at_tray(n, hit, at);
         if hit == self.hover {
-            if let (true, Some(at)) = (over_apps, at) {
-                self.screens[n].lens_to(at);
-            }
             return;
         }
         let was = std::mem::replace(&mut self.hover, hit);
@@ -592,18 +607,12 @@ impl App {
                 if let Slot::Bar(i) = slot {
                     self.screens[k].lift(i, false, self.motion);
                 }
-                if slot == Slot::Bar(Island::Apps) {
-                    self.screens[k].magnify(None, self.motion);
-                }
             }
         }
         if let Some((_, slot, place)) = hit {
             let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| s.page.hover(cx, place));
             if let (Slot::Bar(i), true) = (slot, was.is_none_or(|w| (w.0, w.1) != (win, slot))) {
                 self.screens[n].lift(i, true, self.motion);
-            }
-            if over_apps && !matches!(was, Some((w, Slot::Bar(Island::Apps), _)) if w == win) {
-                self.screens[n].magnify(at, self.motion);
             }
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
@@ -1346,30 +1355,32 @@ impl App {
     fn drag_app(&mut self, n: usize, x: f32) {
         let Grab::App(key, _) = &self.grab else { return };
         let key = key.clone();
-        let (scale, edge) = (self.screens[n].scale, self.screens[n].edge);
+        let edge = self.screens[n].edge;
         let Some(s) = self.screens[n].surface(Slot::Bar(Island::Apps)) else { return };
         let start = edge.turn((s.rect.x, s.rect.y)).0;
         // In the order of the icons, which can be from right to left.
         let way = if crate::layout::mirrored(&self.st) { -1.0 } else { 1.0 };
         let all: Vec<_> = s.page.out.spots.iter().filter_map(|p| Some((p, p.drag.as_ref()?, p.act.app()?))).collect();
         let Some(from) = all.iter().position(|c| *c.1 == key) else { return };
-        let centres: Vec<(String, f32)> = all.iter().map(|(p, _, id)| (id.to_string(), way * (edge.turn(p.r.center_point()).0 + start))).collect();
-        // Not over the Start button or another island.
-        let at = way * (way * x).clamp(centres[0].1, centres[centres.len() - 1].1) - start;
-        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.carry(edge, &key, at, scale));
-        // The others make room.
-        let to = drop_index(&centres.iter().map(|c| c.1).collect::<Vec<_>>(), from, way * x);
+        let centres: Vec<_> = all.iter().map(|(p, _, _)| way * (edge.turn(p.r.center_point()).0 + start)).collect();
+        let to = drop_index(&centres, from, way * x);
+        let at = (way * x).clamp(centres[0], centres[centres.len() - 1]);
+        let (source, target) = (all[from].2.clone(), all[to].2.clone());
+        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| {
+            let shown = if crate::controls::enabled(cx) { magnetic_center(at, centres[to]) } else { at };
+            s.page.carry(cx, &key, way * shown - start)
+        });
         // The windows of an app stay together.
-        if centres[to].0 != centres[from].0 {
+        if target != source {
             let place = |st: &State, k: &str| st.order.iter().position(|o| o == k);
-            if let (Some(a), Some(b)) = (place(&self.st, &centres[from].0), place(&self.st, &centres[to].0)) {
+            if let (Some(a), Some(b)) = (place(&self.st, &source), place(&self.st, &target)) {
                 move_item(&mut self.st.order, a, b);
                 self.windows();
             }
         }
     }
     fn drop_app(&mut self, n: usize, _id: &str) {
-        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |_, s| s.page.held = None);
+        let _ = self.screens[n].with(&self.st, self.motion, Slot::Bar(Island::Apps), |cx, s| s.page.release_app(cx));
         self.dirty |= topic::APPS;
         let pins: Vec<String> = self.st.order.iter().filter(|o| self.st.pins().contains(o)).cloned().collect();
         if pins != self.st.pins() {
@@ -2765,6 +2776,22 @@ fn pointer_moved(origin: &mut Option<(i32, i32)>, at: (i32, i32)) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_dock_magnet_stays_inside_the_chosen_slot_and_mirrors() {
+        for i in -500..=500 {
+            let x = i as f32 / 10.0;
+            let y = magnetic_center(x, 0.0);
+            assert_eq!(y, -magnetic_center(-x, 0.0));
+            assert!(y.abs() <= x.abs() && y * x >= 0.0);
+            assert!(y < magnetic_center(x + 0.1, 0.0));
+            assert!((y - x).abs() <= 3.1);
+            if x.abs() >= 16.0 {
+                assert_eq!(y, x);
+            }
+        }
+        assert!(magnetic_center(6.0, 0.0) < 4.0);
+    }
 
     #[test]
     fn a_whole_window_shows_after_a_rest_and_changes_at_once() {

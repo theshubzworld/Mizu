@@ -1709,9 +1709,6 @@ pub(crate) fn draw_theme_card(ui: &mut Ui, preset: smooth_core::themes::ThemePre
     let active = preset.matches(&ui.st.cfg);
     let card_bg = if active { c.accent.alpha(0.14) } else { c.card };
     ui.p.fill(r, 14.0, card_bg);
-    if active {
-        ui.p.stroke(r, 14.0, 1.6, c.accent);
-    }
     let mut inner = r.inset(6.0, 6.0);
     let preview = inner.cut_top(42.0);
     ui.p.fill_gradient(preview, 9.0, &[(0.0, spec.swatch[0]), (1.0, spec.swatch[1])], true);
@@ -1874,6 +1871,7 @@ fn theme_studio(l: &mut List) {
     }
     const COLS: usize = 4;
     const CARD_H: f32 = 82.0;
+    let first = l.ui.out.spots.len();
     for chunk in ThemePreset::ALL.chunks(COLS) {
         let row = l.a.cut_top(CARD_H);
         if l.dry {
@@ -1883,6 +1881,7 @@ fn theme_studio(l: &mut List) {
             draw_theme_card(l.ui, preset, cell.inset(0.0, 4.0));
         }
     }
+    l.ui.gallery(first, 1.6);
     l.a.cut_top(4.0);
 }
 
@@ -1910,9 +1909,6 @@ pub(crate) fn draw_wall_card(ui: &mut Ui, kind: LivingWall, label: &str, r: Rect
     let active = ui.st.cfg.desktop.wall_kind == kind;
     let card_bg = if active { c.accent.alpha(0.14) } else { c.card };
     ui.p.fill(r, 14.0, card_bg);
-    if active {
-        ui.p.stroke(r, 14.0, 1.6, c.accent);
-    }
     let mut inner = r.inset(6.0, 6.0);
     let preview = inner.cut_top(42.0);
     super::wallpaper::draw_preview(ui.p, kind, ui.st, preview);
@@ -1938,6 +1934,7 @@ fn smart_wall_studio(l: &mut List) {
     }
     const COLS: usize = 4;
     const CARD_H: f32 = 82.0;
+    let first = l.ui.out.spots.len();
     for chunk in LivingWall::ALL.chunks(COLS) {
         let row = l.a.cut_top(CARD_H);
         if l.dry {
@@ -1947,6 +1944,7 @@ fn smart_wall_studio(l: &mut List) {
             draw_wall_card(l.ui, kind, wall_name(kind), cell.inset(0.0, 4.0));
         }
     }
+    l.ui.gallery(first, 1.6);
     l.a.cut_top(4.0);
 }
 
@@ -2103,21 +2101,20 @@ pub(crate) fn draw_shelf_style_grid(ui: &mut Ui, a: &mut Rect) {
     const COLS: usize = 4;
     let cur = ui.st.cfg.desktop.shelf_style;
     let c = ui.c;
+    let first = ui.out.spots.len();
     for chunk in SHELF_STYLE_ORDER.chunks(COLS) {
         let row = a.cut_top(30.0);
         for (&style, cell) in chunk.iter().zip(row.columns(COLS, 6.0)) {
             let active = style == cur;
             let name = sidebar_style_name(style);
             ui.p.fill(cell, 9.0, if active { c.accent.alpha(0.22) } else { c.track });
-            if active {
-                ui.p.stroke(cell, 9.0, 1.2, c.accent);
-            }
             ui.center(name, cell, 11.5, if active { 600 } else { 400 }, if active { c.text } else { c.dim });
             let s = ui.spot(cell, name, 9.0, Act::ApplyShelfStyle(style));
             s.role = Role::Radio(active);
         }
         a.cut_top(6.0);
     }
+    ui.gallery(first, 1.2);
 }
 
 fn sidebar_style_picker(l: &mut List) {

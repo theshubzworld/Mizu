@@ -265,6 +265,11 @@ impl Verse {
     /// `on` and `time` are the way it moves and fades; without a spring the text is simply replaced. `rtl`: as `Painter::mirror`.
     #[allow(clippy::too_many_arguments)]
     pub fn show(&mut self, gfx: &Rc<Gfx>, scale: f32, text: &str, style: TextStyle, rtl: bool, on: Option<Spring>, time: Duration) -> Result<()> {
+        self.roll(gfx, scale, text, style, rtl, on, time, false)
+    }
+    /// A falling value travels down. Unchanged digits keep their existing layers.
+    #[allow(clippy::too_many_arguments)]
+    pub fn roll(&mut self, gfx: &Rc<Gfx>, scale: f32, text: &str, style: TextStyle, rtl: bool, on: Option<Spring>, time: Duration, down: bool) -> Result<()> {
         let size = self.visual.Size()?;
         let kids = self.visual.Children()?;
         let new = gfx.layer()?;
@@ -275,7 +280,7 @@ impl Verse {
         if let Some(old) = self.gone.take() {
             kids.Remove(&old.visual)?;
         }
-        let far = (size.Y * 0.7).round();
+        let far = (size.Y * 0.7).round() * if down { -1.0 } else { 1.0 };
         let moves = on.filter(|_| self.line.is_some());
         if let Some(old) = self.line.take() {
             if moves.is_some() {
@@ -356,35 +361,102 @@ impl Caret {
 /// How far the pointer reaches: icons near it grow. One per bar.
 pub struct Lens {
     pub props: CompositionPropertySet,
+    sample: Cell<Option<(f32, Instant)>>,
+    active: Cell<bool>,
 }
+
+/// Fast passes skim the icons. At ordinary pointing speeds the configured growth
+/// is unchanged. Speeds are logical pixels per second, independent of screen DPI.
+fn skim(speed: f32) -> f32 {
+    let t = ((speed - 700.0) / 1900.0).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t) * 0.32
+}
+
 impl Lens {
     pub fn new(gfx: &Gfx) -> Result<Lens> {
         let props = gfx.compositor.CreatePropertySet()?;
         props.InsertScalar(h!("x"), 0.0)?;
         props.InsertScalar(h!("k"), 0.0)?;
-        Ok(Lens { props })
+        props.InsertScalar(h!("skim"), 0.0)?;
+        Ok(Lens { props, sample: Cell::new(None), active: Cell::new(false) })
     }
     /// Let a visual centred at `x` (in the lens' coordinates) grow up to `max` times. `down`: the icons stand below each
     /// other, and `x` is a height.
-    pub fn attach(&self, v: &Visual, reach: f32, max: f32, down: bool) -> Result<()> {
+    pub fn attach(&self, v: &Visual, reach: f32, max: f32, down: bool, spread: bool) -> Result<()> {
         let c = v.Compositor()?;
         let d = if down { 'Y' } else { 'X' };
-        let near = format!("Max(0, 1 - Abs(this.Target.Offset.{d} + this.Target.Size.{d} / 2 - l.x) / r)");
-        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3(1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1 + l.k * m * {near} * {near} * (3 - 2 * {near}), 1)")))?;
+        let distance = format!("(this.Target.Offset.{d} + this.Target.Size.{d} / 2 - l.x)");
+        let near = format!("Max(0, 1 - Abs({distance}) / r)");
+        let size = format!("1 + l.k * (1 - l.skim) * m * {near} * {near} * (3 - 2 * {near})");
+        let e = c.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("Vector3({size}, {size}, 1)")))?;
         e.SetReferenceParameter(h!("l"), &self.props)?;
         e.SetScalarParameter(h!("r"), reach)?;
         e.SetScalarParameter(h!("m"), max - 1.0)?;
-        v.StartAnimation(h!("Scale"), &e)
+        v.StartAnimation(h!("Scale"), &e)?;
+        if spread {
+            // Shift the pivot toward the pointer. Scaling then nudges neighbours
+            // apart without ever writing to their layout or drag offsets.
+            let pivot = format!("this.Target.Size.{d} * (0.5 - 0.34 * Clamp({distance} / reach, -1, 1))");
+            let shift = c.CreateExpressionAnimationWithExpression(&HSTRING::from(pivot))?;
+            shift.SetReferenceParameter(h!("l"), &self.props)?;
+            shift.SetScalarParameter(h!("reach"), reach * 0.45)?;
+            v.StartAnimation(if down { h!("CenterPoint.Y") } else { h!("CenterPoint.X") }, &shift)?;
+        }
+        Ok(())
     }
-    pub fn follow(&self, x: f32) -> Result<()> {
-        self.props.InsertScalar(h!("x"), x)
+    pub fn follow(&self, x: f32, scale: f32, recovery: Duration) -> Result<()> {
+        self.props.InsertScalar(h!("x"), x)?;
+        if recovery.is_zero() {
+            return Ok(());
+        }
+        let now = Instant::now();
+        if let Some((last, when)) = self.sample.get() {
+            let dt = now.duration_since(when);
+            // Bound the number of animations even with a high polling rate mouse.
+            if dt < Duration::from_millis(32) {
+                return Ok(());
+            }
+            let amount = skim((x - last).abs() / (dt.as_secs_f32() * scale));
+            if amount > 0.01 {
+                let a = self.props.Compositor()?.CreateScalarKeyFrameAnimation()?;
+                a.InsertKeyFrame(0.22, amount)?;
+                a.InsertKeyFrame(1.0, 0.0)?;
+                a.SetDuration(span(recovery))?;
+                self.props.StartAnimation(h!("skim"), &a)?;
+            }
+        }
+        self.sample.set(Some((x, now)));
+        Ok(())
     }
     /// 1 while the pointer is over the bar, 0 otherwise.
     pub fn strength(&self, k: f32, time: Duration) -> Result<()> {
+        if self.active.get() == (k > 0.0) {
+            return Ok(());
+        }
+        if k == 0.0 {
+            self.sample.set(None);
+        }
         let c = self.props.Compositor()?;
         let a = c.CreateScalarKeyFrameAnimation()?;
         a.InsertKeyFrame(1.0, k)?;
         a.SetDuration(span(time.max(Duration::from_millis(1))))?;
-        self.props.StartAnimation(h!("k"), &a)
+        self.props.StartAnimation(h!("k"), &a)?;
+        self.active.set(k > 0.0);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn slow_dock_passes_keep_full_height_and_fast_passes_stay_bounded() {
+        assert_eq!(skim(0.0), 0.0);
+        assert_eq!(skim(700.0), 0.0);
+        assert!(skim(1600.0) > 0.0);
+        assert!(skim(1600.0) < skim(3000.0));
+        assert_eq!(skim(3000.0), skim(1.0e6));
+        assert!(skim(3000.0) < 0.4);
     }
 }

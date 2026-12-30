@@ -48,10 +48,10 @@ impl WallRuntime {
         };
         let react = playing && music_gain > 0.0;
         let mut sum = 0.0f32;
-        for i in 0..5 {
-            let target = if react { (levels[i] * 1.65 * music_gain).clamp(0.0, 1.0) } else { 0.0 };
-            self.bands[i] += (target - self.bands[i]) * (dt * 11.0).min(1.0);
-            sum += self.bands[i];
+        for (band, level) in self.bands.iter_mut().zip(levels) {
+            let target = if react { (level * 1.65 * music_gain).clamp(0.0, 1.0) } else { 0.0 };
+            *band += (target - *band) * (dt * 11.0).min(1.0);
+            sum += *band;
         }
         let target_energy = (sum / 5.0).clamp(0.0, 1.0);
         self.energy += (target_energy - self.energy) * (dt * 9.0).min(1.0);
@@ -83,7 +83,7 @@ pub fn resolve_kind(st: &State) -> Option<LivingWall> {
 }
 
 /// Harmonized 5-color atmospheric palette driving any procedural world.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WallPalette {
     pub bg_top: Color,
     pub bg_bot: Color,
@@ -189,16 +189,29 @@ pub(super) struct DrawCtx {
     pub preview: bool,
 }
 
-/// Paint the full-screen Smart Living Wallpaper onto `p` (`area` = logical canvas rect).
+/// A new world or palette starts a transition. Audio, time in the animation
+/// and pointer movement only repaint the current layer.
+#[derive(Clone, Copy, PartialEq)]
+pub struct Scene(LivingWall, WallPalette);
+
+pub fn scene(st: &State) -> Option<Scene> {
+    Some(Scene(resolve_kind(st)?, resolve_palette(st)))
+}
+
 pub fn draw_live(p: &mut Painter, st: &State, area: Rect) {
-    let Some(kind) = resolve_kind(st) else { return };
+    if let Some(scene) = scene(st) {
+        draw_scene(p, st, area, scene);
+    }
+}
+
+pub fn draw_scene(p: &mut Painter, st: &State, area: Rect, Scene(kind, pal): Scene) {
     let d = DrawCtx {
         t: st.wall_rt.clock,
         density: st.cfg.desktop.wall_density.clamp(0.2, 1.0),
         energy: st.wall_rt.energy,
         bands: st.wall_rt.bands,
         mouse: st.wall_rt.mouse,
-        pal: resolve_palette(st),
+        pal,
         sky: st.cfg.desktop.wall_weather.then(|| st.weather.as_ref().map(|w| (w.sky, w.day))).flatten(),
         preview: false,
     };

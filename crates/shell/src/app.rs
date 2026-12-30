@@ -1500,7 +1500,7 @@ impl App {
             let full = wins::fullscreen(wins::foreground());
             for s in self.screens.iter().filter(|s| full != Some(s.m.id)) {
                 // A tray app's own popup must be free to appear over Quick settings.
-                if !self.tray_menu.as_ref().is_some_and(|menu| menu.input == s.input) {
+                if self.tray_menu.as_ref().is_none_or(|menu| menu.input != s.input) {
                     s.raise();
                 }
             }
@@ -2211,7 +2211,7 @@ impl App {
             } else if light_changed {
                 // Only packaged Store apps (`bare()`) have separate light/dark unplated icon assets.
                 // Keeping Win32/AUMID/desktop icons cached prevents flicker & reload storms on theme switch.
-                self.st.icons.borrow_mut().retain(|k, _| !(k.contains('!') && !k.contains('\\')));
+                self.st.icons.borrow_mut().retain(|k, _| !k.contains('!') || k.contains('\\'));
             }
         }
         self.tray_pictures();
@@ -3131,7 +3131,6 @@ impl App {
                     self.wallpaper();
                 }
                 self.restyle();
-                self.step_wallpaper(true);
             }
             None => {
                 self.theme_preview = None;
@@ -3150,7 +3149,6 @@ impl App {
                         self.wallpaper();
                     }
                     self.restyle();
-                    self.step_wallpaper(true);
                 } else {
                     self.dirty |= topic::DESKTOP;
                 }
@@ -3572,12 +3570,12 @@ impl App {
     /// Advance and paint the Smart Living Wallpaper across visible monitors; pauses cleanly at
     /// 0% CPU when disabled, static (`wall_speed == 0`), hidden, in a fullscreen game, or covered.
     fn step_wallpaper(&mut self, force: bool) {
-        if crate::views::wallpaper::resolve_kind(&self.st).is_none() {
+        let Some(scene) = crate::views::wallpaper::scene(&self.st) else {
             for d in &mut self.desktops {
-                let _ = d.sync_wallpaper(&self.st);
+                let _ = d.clear_wallpaper();
             }
             return;
-        }
+        };
         if !self.visible || self.game {
             if !force {
                 self.after(Tick::LivingWall, 500);
@@ -3594,7 +3592,7 @@ impl App {
         for d in &mut self.desktops {
             let covered = self.covered.contains(&d.m.id);
             if force || !covered {
-                let _ = d.sync_wallpaper(&self.st);
+                let _ = d.sync_wallpaper(&self.st, scene, self.motion, covered);
                 if !covered {
                     any_visible = true;
                 }
@@ -4080,7 +4078,7 @@ impl App {
             self.looks = 0;
             self.later(Tick::Stats, 0);
         }
-        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.growth != now.bar.growth || was.bar.icon_size != now.bar.icon_size {
+        if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify || was.bar.growth != now.bar.growth || was.bar.icon_size != now.bar.icon_size || was.bar.titles != now.bar.titles {
             self.after(Tick::Restyle, 0);
         }
         if now.bar.zone(Island::Wallpaper).is_some() && was.bar.zone(Island::Wallpaper).is_none() {

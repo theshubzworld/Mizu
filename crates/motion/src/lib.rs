@@ -251,11 +251,47 @@ impl Motion {
     pub fn feedback(&self) -> Option<Spring> {
         self.spring(32.0, 1.0)
     }
+    /// Short travel inside a track. Keep any overshoot inside the track's padding.
+    pub fn control(&self) -> Option<Spring> {
+        self.spring(35.0, 0.86)
+    }
+    /// A level follows repeated wheel ticks closely, without crossing either end.
+    pub fn level(&self) -> Option<Spring> {
+        self.spring(58.0, 1.0)
+    }
+    pub fn digit(&self) -> (Option<Spring>, Duration) {
+        (self.spring(40.0, 1.0), self.time(110.0))
+    }
+    /// Let the lens regain its full height when a quick pass slows to a stop.
+    pub fn lens_recovery(&self) -> Duration {
+        self.time(185.0)
+    }
+    pub fn wallpaper(&self) -> Duration {
+        self.time(280.0)
+    }
+    pub fn dock_snap(&self) -> Option<Spring> {
+        self.spring(30.0, 0.84)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controls_respect_motion_preferences_and_bounds() {
+        let off = Motion { reduced: true, ..Motion::default() };
+        assert_eq!((off.control(), off.level(), off.digit()), (None, None, (None, Duration::ZERO)));
+        assert!(off.wallpaper().is_zero());
+        let calm = Motion { style: Style::Calm, ..Motion::default() };
+        assert_eq!(calm.control().unwrap().overshoot(), 0.0);
+        for speed in [Speed::Relaxed, Speed::Normal, Speed::Snappy] {
+            let m = Motion { speed, ..Motion::default() };
+            assert!(m.control().unwrap().overshoot() * 18.0 < 0.5);
+            assert_eq!(m.level().unwrap().overshoot(), 0.0);
+            assert!(m.digit().0.unwrap().sample(0.0, 0.0, 1.0, 0.25).0 > 0.99);
+        }
+    }
 
     #[test]
     fn arrives_and_overshoots_as_configured() {
