@@ -895,11 +895,11 @@ pub fn render_setup_card(gfx: &Rc<Gfx>, base: &State, preset: &smooth_core::pres
         p.circle(shelf.x + 22.0, shelf.y + 22.0, 4.5, st.pal.accent);
         p.text("Apps", rect(shelf.x + 34.0, shelf.y + 11.0, 120.0, 22.0), Ui::style(13.5, 600, st.pal.text, smooth_compose::Align::Left));
         let tile_colors = [sw_a, sw_b, st.pal.accent, rgb(0x38bdf8), rgb(0xf472b6), rgb(0x4ade80), rgb(0xfbbf24), rgb(0xa78bfa)];
-        for idx in 0..8 {
-            let col = idx % 4;
+        for (idx, col) in tile_colors.iter().enumerate() {
+            let col_idx = idx % 4;
             let row = idx / 4;
-            let tr = rect(shelf.x + 22.0 + col as f32 * 82.0, shelf.y + 52.0 + row as f32 * 94.0, 68.0, 68.0);
-            p.fill(tr.center(42.0, 42.0), 12.0, tile_colors[idx].alpha(0.88));
+            let tr = rect(shelf.x + 22.0 + col_idx as f32 * 82.0, shelf.y + 52.0 + row as f32 * 94.0, 68.0, 68.0);
+            p.fill(tr.center(42.0, 42.0), 12.0, col.alpha(0.88));
             p.fill(rect(tr.cx() - 22.0, tr.bottom() + 4.0, 44.0, 6.0), 3.0, st.pal.text.alpha(0.35));
         }
 
@@ -925,8 +925,8 @@ pub fn render_setup_card(gfx: &Rc<Gfx>, base: &State, preset: &smooth_core::pres
         p.fill(pill_r, 16.0, st.pal.card);
         p.circle(pill_r.x + 16.0, pill_r.cy(), 4.5, st.pal.accent);
         p.text("Mizu Shell", rect(pill_r.x + 30.0, pill_r.y, pill_r.w - 38.0, pill_r.h), Ui::style(12.5, 600, st.pal.text, smooth_compose::Align::Left));
-        for i in 0..6 {
-            p.fill(rect(pill_r.right() + 18.0 + i as f32 * 38.0, bar_r.cy() - 12.0, 24.0, 24.0), 7.0, tile_colors[i].alpha(0.9));
+        for (i, col) in tile_colors.iter().enumerate().take(6) {
+            p.fill(rect(pill_r.right() + 18.0 + i as f32 * 38.0, bar_r.cy() - 12.0, 24.0, 24.0), 7.0, col.alpha(0.9));
         }
 
         if st.cfg.companion.enabled {
@@ -1031,6 +1031,7 @@ fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
     let n = if *w == What::Start { 0.0 } else { 2.0 };
     edge.place(screen, Seat { at: s.at + 5.0 + n * views::bar::SLOT, len: views::bar::SLOT, ..s })
 }
+#[allow(clippy::too_many_arguments)]
 fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, scroll: f32, full: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };

@@ -23,8 +23,8 @@ fn smoothstep(edge0: f32, edge1: f32, x: f32) -> f32 {
 }
 
 /// 7. Sakura Spirit — sweeping cherry tree on a twilight hilltop; glowing petals fall,
-/// spiral into a radiant vortex, give birth to a silhouetted anime girl, linger softly,
-/// and dissolve back into rising blossoms.
+///    spiral into a radiant vortex, give birth to a silhouetted anime girl, linger softly,
+///    and dissolve back into rising blossoms.
 pub(super) fn draw_sakura_spirit(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.030;
@@ -226,6 +226,7 @@ pub(super) fn draw_sakura_spirit(p: &mut Painter, a: Rect, d: &DrawCtx) {
 }
 
 /// Graceful backlit anime girl silhouette standing beneath the sakura tree with flowing wind-swept hair.
+#[allow(clippy::too_many_arguments)]
 fn draw_anime_girl_standing(p: &mut Painter, gx: f32, gy: f32, fh: f32, t: f32, presence: f32, energy: f32, dark: bool) {
     let breeze = (t * 1.35).sin() * fh * (0.042 + energy * 0.025);
     let breeze2 = (t * 2.0 + 1.1).sin() * fh * (0.032 + energy * 0.02);
@@ -305,7 +306,7 @@ fn draw_anime_girl_standing(p: &mut Painter, gx: f32, gy: f32, fh: f32, t: f32, 
 }
 
 /// 8. Starlit Swing — giant moonlit willow tree with a silhouetted anime girl gently swinging
-/// on a rope swing above a firefly meadow.
+///    on a rope swing above a firefly meadow.
 pub(super) fn draw_starlit_swing(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.028;
@@ -457,7 +458,7 @@ pub(super) fn draw_starlit_swing(p: &mut Painter, a: Rect, d: &DrawCtx) {
 }
 
 /// 9. Twilight Rooftop — lo-fi anime girl with headphones overlooking bokeh city lights
-/// and a glowing commuter train gliding across a distant bridge.
+///    and a glowing commuter train gliding across a distant bridge.
 pub(super) fn draw_twilight_rooftop(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.030;
@@ -617,7 +618,7 @@ pub(super) fn draw_twilight_rooftop(p: &mut Painter, a: Rect, d: &DrawCtx) {
 }
 
 /// 10. Coastal Sea Train — Spirited Away shallow mirror ocean, towering pastel clouds,
-/// silhouetted water tracks, and a warm-lit train gliding softly across the horizon.
+///     silhouetted water tracks, and a warm-lit train gliding softly across the horizon.
 pub(super) fn draw_coastal_train(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.025;
@@ -723,7 +724,7 @@ pub(super) fn draw_coastal_train(p: &mut Painter, a: Rect, d: &DrawCtx) {
 }
 
 /// 11. Zen Koi Pond — serene top-down pond with undulating glowing koi fish, floating lotus
-/// pads & blossoms, drifting petals, and music-reactive concentric ripples.
+///     pads & blossoms, drifting petals, and music-reactive concentric ripples.
 pub(super) fn draw_koi_pond(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.022;
@@ -771,12 +772,12 @@ pub(super) fn draw_koi_pond(p: &mut Painter, a: Rect, d: &DrawCtx) {
 
         // 7-segment articulated undulating spine trailing behind the head!
         let mut spine = [(0.0f32, 0.0f32); 7];
-        for s in 0..7 {
+        for (s, slot) in spine.iter_mut().enumerate() {
             let sf = s as f32 / 6.0;
             let back = pos(t - sf * 0.36 * (if spd >= 0.0 { 1.0 } else { -1.0 }));
             let wiggle = (d.t * 4.8 + idx as f32 * 1.7 - sf * 3.4).sin() * fish_w * sf * 0.72;
             let perp = heading + PI * 0.5;
-            spine[s] = (back.0 + perp.cos() * wiggle, back.1 + perp.sin() * wiggle);
+            *slot = (back.0 + perp.cos() * wiggle, back.1 + perp.sin() * wiggle);
         }
 
         // Translucent flowing pectoral fins near segment 1.
@@ -852,7 +853,7 @@ pub(super) fn draw_koi_pond(p: &mut Painter, a: Rect, d: &DrawCtx) {
 }
 
 /// 12. Giant Mushroom Grove — miniature insect-perspective looking up under glowing giant
-/// bioluminescent mushrooms & ferns, where falling leaves & spores give birth to a tiny forest spirit!
+///     bioluminescent mushrooms & ferns, where falling leaves & spores give birth to a tiny forest spirit!
 pub(super) fn draw_mushroom_grove(p: &mut Painter, a: Rect, d: &DrawCtx) {
     let (w, h) = (a.w, a.h);
     let px = d.mouse.0 * w * 0.032;

@@ -602,7 +602,7 @@ impl DesktopOverlay {
     pub fn snap_resize(&self, st: &State, edge: EdgeHit, origin: Rect, dx: f32, dy: f32, free: bool) -> Rect {
         let (_, _, right, bottom) = self.bounds(st);
         let right_margin = if st.cfg.bar.edge == Edge::Right { right } else { 8.0 };
-        let max_w = (self.ctx.w - origin.x - right_margin).min(vd::MAX_SHELF_W).max(vd::MIN_SHELF_W);
+        let max_w = (self.ctx.w - origin.x - right_margin).clamp(vd::MIN_SHELF_W, vd::MAX_SHELF_W);
         let max_h = (self.ctx.h - bottom - origin.y).max(vd::MIN_SHELF_H);
         let mut w = origin.w;
         let mut h = origin.h;

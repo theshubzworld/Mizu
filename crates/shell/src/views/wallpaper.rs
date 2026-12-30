@@ -34,6 +34,7 @@ impl Default for WallRuntime {
 }
 
 impl WallRuntime {
+    #[allow(clippy::too_many_arguments)]
     pub fn step(&mut self, dt: f32, speed: f32, music_mode: WallMusicMode, parallax: bool, focus: bool, playing: bool, levels: [f32; 5]) {
         let dt = dt.clamp(0.001, 0.08);
         let speed = speed.clamp(0.0, 1.0);

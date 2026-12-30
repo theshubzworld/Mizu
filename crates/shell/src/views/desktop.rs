@@ -239,7 +239,7 @@ pub fn drawer_size(st: &State, tab: RailTab, max_h: f32) -> (f32, f32) {
             rows * TILE_H + SHELF_PAD * 2.0
         }
     };
-    let h = (head + body).clamp(210.0, max_h.min(540.0).max(210.0));
+    let h = (head + body).clamp(210.0, max_h.clamp(210.0, 540.0));
     (w, h)
 }
 
