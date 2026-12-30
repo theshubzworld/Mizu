@@ -1,131 +1,203 @@
-<p align="center">
-  <img src="brand/og-banner.png" width="100%" alt="Mizu — Liquid-Glass Dock & Living Desktop for Windows 11">
-</p>
+<div align="center">
 
-<h1 align="center">Mizu</h1>
+<img src="brand/og-banner.png" alt="Mizu — Liquid-Glass Dock & Living Desktop for Windows 11" width="100%">
+
+<br>
+
+### Dock. Theme. Live. Flow.
+
+**Free, native Rust liquid-glass dock & living desktop for Windows 11.** Zero Electron, zero telemetry, zero accounts.
+
+<br>
+
+<a href="https://github.com/theshubzworld/Mizu/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2011-0ea5e9?style=for-the-badge" alt="Download for Windows 11"></a>&nbsp;
+<a href="https://theshubzworld.github.io/Mizu/"><img src="https://img.shields.io/badge/%F0%9F%8C%90%20Website-theshubzworld.github.io%2FMizu-181920?style=for-the-badge" alt="Mizu Website"></a>&nbsp;
+<a href="https://buymeacoffee.com/shubzworld"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20Me%20a%20Coffee-Support%20Mizu-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=181920" alt="Buy Me a Coffee"></a>
+
+<br>
+
+[![Latest release](https://img.shields.io/github/v/release/theshubzworld/Mizu?style=flat-square&color=181920&label=release)](https://github.com/theshubzworld/Mizu/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/theshubzworld/Mizu/total?style=flat-square&color=0ea5e9)](https://github.com/theshubzworld/Mizu/releases)
+[![Platform](https://img.shields.io/badge/platform-Windows%2011-0284c7?style=flat-square)](https://github.com/theshubzworld/Mizu/releases)
+[![Built with](https://img.shields.io/badge/Rust%20%2B%20DirectComposition-181920?style=flat-square)](#-building-from-source)
+[![License](https://img.shields.io/badge/license-GPL--3.0-10b981?style=flat-square)](LICENSE)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-f43f5e?style=flat-square)](https://github.com/theshubzworld/Mizu/issues)
+
+<br>
+
+[**Why Mizu**](#-why-mizu) ·
+[**Quick start**](#-quick-start) ·
+[**Features**](#-features) ·
+[**Theme Studio**](#-theme-studio--16-handcrafted-themes) ·
+[**Shortcuts**](#-keyboard--mouse-shortcuts) ·
+[**Privacy**](#-privacy-by-design) ·
+[**Build**](#-building-from-source) ·
+[**Changelog**](CHANGELOG.md) · [**License**](#-licence--attribution)
+
+</div>
+
+---
+
+## ✨ Why Mizu
+
+Mizu replaces the Windows 11 taskbar, Start menu, Alt+Tab switcher, and quick settings with a single **~5 MB native Rust binary** drawn directly by Windows DirectComposition. No browser engine, no DLL injection, no admin rights, and a tiny separate `--watch` process that automatically brings your Windows taskbar back if anything ever exits.
 
 <p align="center">
-  <strong>Liquid-Glass Dock & Living Desktop for Windows 11.</strong><br>
-  A native Rust shell with handcrafted themes, living wallpapers, desktop companions, and a floating glass pill — with zero Electron overhead.
-</p>
-
-<p align="center">
-  <a href="https://github.com/theshubzworld/Mizu/releases/latest"><strong>Download Latest (v1.0.0)</strong></a> ·
-  <a href="CHANGELOG.md">Changelog</a> ·
-  <a href="#privacy">Privacy</a> ·
-  <a href="#licence">GPL-3.0</a>
+  <img src="docs/assets/shot-themes.png" alt="Mizu Theme Studio — 16 handcrafted themes with live hover preview" width="49%">
+  <img src="docs/assets/shot-about.png" alt="Mizu Dark Glass Settings" width="49%">
 </p>
 
 ---
 
-## Highlights
+## 🚀 Quick start
 
-Mizu replaces the Windows 11 taskbar, Start menu, Alt+Tab switcher, and quick settings with a single native Rust binary rendered directly on the Windows DirectComposition compositor.
+1. Download **[`Mizu-Setup-1.0.0.exe` (2.63 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/Mizu-Setup-1.0.0.exe)** for a clean per-user Windows install, or grab standalone **[`mizu.exe` (5.18 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/mizu.exe)** from the [latest release](https://github.com/theshubzworld/Mizu/releases/latest).
+2. Want a risk-free test first? Run `mizu.exe --try` to launch Mizu beside your normal Windows taskbar without hiding anything or taking any hotkeys.
+3. Open **Settings → Appearance** and hover across the **16 Theme Studio presets** to preview your desktop live.
 
-- **Theme Studio (16 Themes + Live Hover Preview)** — Hover any preset to preview instantly on your live desktop: *Liquid Light*, *Liquid Dark*, *Frameless Air*, *Aurora Frost*, *Sage Spine*, *Sunset Ribbons*, *Aurora Pills*, *Velvet Cards*, *Sakura Dew*, *Ghibli Sky*, *Matcha Milk*, *Starlight Chibi*, *Dewdrop Moss*, *Honeycomb Sun*, *Firefly Hollow*, and *Petal Canopy*.
-- **Smart Living Wallpapers** — Audio-reactive, theme-aware, time-of-day GPU wallpapers rendered directly behind your desktop icons.
-- **Desktop Companion** — Animated companion that walks along your dock or climbs the top rim, dances to live music beats, and reacts to alerts.
-- **Desktop Shelf & Widgets** — Floating glass shelf panels on your desktop that snap cleanly and automatically clear horizontal or vertical docks.
-- **Setup Cards & Share Codes** — Export or import your look in one click with visual PNG Setup Cards, `MIZU1:` share codes (also imports legacy `SMOOTH1:` codes), or full `.toml` backups.
-- **Per-App Firewall Blocker** — Toggle outbound Windows Defender Firewall blocks for running network apps right from Settings.
-- **Floating Islands & Live Pill** — Multi-monitor bars (bottom, top, left, or right), dynamic pill for music with live spectrum & lyrics, timers, notifications, login-code extraction, screenshots, clipboard history (`Win+V` with OCR & QR codes), AI plan usage rings, and 40 languages (including RTL).
-- **Taskbar-Safe Watchdog** — A tiny separate `--watch` guard restores your Windows taskbar and desktop icons automatically if Mizu ever exits or crashes.
+> **Upgrading from Smooth?** Mizu automatically copies your existing `config.toml`, `setups.json`, `todo.json`, `events.json`, `screen.json`, and `stash.json` from `%LOCALAPPDATA%\Smooth` into `%LOCALAPPDATA%\Mizu` on first launch — without deleting your original folder.
 
----
+<details>
+<summary>Verify SHA-256 checksums for unsigned v1.0.0 binaries</summary>
 
-## Download & Install
-
-Grab the latest release from [GitHub Releases](https://github.com/theshubzworld/Mizu/releases/latest):
-
-| File | Best For |
-|---|---|
-| **`Mizu-Setup-1.0.0.exe`** | Recommended Windows installer — installs to `%LOCALAPPDATA%\Programs\Mizu`, creates Start Menu & optional Desktop / Startup shortcuts, and registers clean Add/Remove Programs uninstall. |
-| **`mizu.exe`** | Standalone portable executable (also used by Mizu's built-in one-click updater). |
-
-### CLI Options (`mizu.exe`)
-
-```powershell
-mizu.exe --try        # Run beside the Windows taskbar (nothing hidden, no keys taken)
-mizu.exe              # Start Mizu (or open Settings if already running)
-mizu.exe --install    # Copy to %LOCALAPPDATA%\Programs\Mizu with Start Menu shortcut
-mizu.exe --quit       # Cleanly stop Mizu and restore the Windows taskbar
-mizu.exe --restore    # Emergency restore of the Windows taskbar and desktop icons
-mizu.exe --uninstall  # Remove installed copy and shortcuts
-```
-
-### Migrating from Smooth
-
-If you previously used Smooth, Mizu automatically copies your existing settings (`config.toml`, `setups.json`, `todo.json`, `events.json`, `screen.json`, `stash.json`) from `%LOCALAPPDATA%\Smooth` into `%LOCALAPPDATA%\Mizu` on first launch — without deleting your original Smooth folder.
-
----
-
-## SHA-256 Verification (`v1.0.0`)
-
-Verify your download in PowerShell before running:
-
-```powershell
-Get-FileHash .\Mizu-Setup-1.0.0.exe -Algorithm SHA256
-Get-FileHash .\mizu.exe -Algorithm SHA256
-```
+In PowerShell, run `Get-FileHash .\Mizu-Setup-1.0.0.exe -Algorithm SHA256` (or `.\mizu.exe`) and compare against the published hashes below:
 
 ```text
 c3bf6c76c5b4e2d2f8e21b0d879e7a28cf052faf70cca94f9e85a0f3aa10b611  Mizu-Setup-1.0.0.exe
 8778aabc1eef7531fc1c1819095c06e03077add56b122dcc1b722a76eca71018  mizu.exe
 ```
 
-> **Note on Windows SmartScreen / Defender:** Mizu is unsigned open-source software and installs a keyboard hook for `Win`, `Alt+Tab`, and `Win+V` shortcuts. Always verify the SHA-256 hash above against the [GitHub Release](https://github.com/theshubzworld/Mizu/releases/tag/v1.0.0), or build from source below.
+Mizu is unsigned open-source software and registers an optional keyboard hook for `Win`, `Alt+Tab`, and `Win+V` shortcuts, which some heuristic scanners flag. Always verify the SHA-256 hash or build directly from source.
+
+</details>
+
+<details>
+<summary>CLI commands (mizu.exe)</summary>
+
+| Command | Action |
+| --- | --- |
+| `mizu.exe --try` | Start beside the Windows taskbar (nothing hidden, no keys taken) |
+| `mizu.exe` | Start Mizu, or open Settings if already running |
+| `mizu.exe --install` | Copy to `%LOCALAPPDATA%\Programs\Mizu` with Start Menu shortcut |
+| `mizu.exe --quit` | Cleanly stop Mizu and restore the Windows taskbar |
+| `mizu.exe --restore` | Emergency restore of the Windows taskbar and desktop icons |
+| `mizu.exe --uninstall` | Remove installed copy and shortcuts |
+| `mizu.exe --version` | Print installed Mizu version |
+
+</details>
 
 ---
 
-## Building from Source
+## 🧰 Features
 
-Requirements: Windows 11 (x64 or ARM64), [Rust 1.90+](https://rustup.rs), and Visual Studio C++ Build Tools.
-
-```powershell
-cargo test --workspace
-cargo build --release -p smooth-shell
-# Output binary: target\release\mizu.exe
-```
-
-To build the Windows Setup Installer (requires NSIS `makensis.exe`):
-
-```powershell
-makensis installer\mizu.nsi
-# Output installer: out\Mizu-Setup-1.0.0.exe
-```
+| What you want to do | How Mizu helps |
+| --- | --- |
+| 🎨 **Restyle your whole desktop** | Hover any of **16 handcrafted themes** in Theme Studio for instant zero-lag live preview, with fine controls for blur, tint, shadows, and corner radius. |
+| 🌊 **Animate your wallpaper** | Switch on **Smart Living Wallpapers** for GPU-composited art that reacts to your active theme, album art, time of day, and a live 5-band audio visualizer. |
+| 🐾 **Add life to your dock** | Enable the **Desktop Companion** to patrol your dock or top rim, bounce to music beats, and react to incoming notifications. |
+| 🧩 **Organize desktop widgets** | Pin glass **Desktop Shelf** widgets that snap cleanly and automatically clear horizontal or vertical docks. |
+| 💊 **Control everything from one pill** | Track now-playing music with synced lyrics, timers, notifications, screenshot fly-ins, login codes, and quick file drops in the center pill. |
+| 📋 **Supercharge your clipboard** | Press `Win+V` for encrypted clipboard history with image previews, offline text extraction (OCR), and instant QR codes for links. |
+| 🛡️ **Share setups & block noisy apps** | Export/import PNG **Setup Cards**, `MIZU1:` codes (legacy `SMOOTH1:` supported), full `.toml` backups, and one-click per-app Windows Firewall outbound blocks. |
+| 🌍 **Use on every screen & language** | Place bars on bottom, top, left, or right across multi-monitor setups in **40 languages** (including full RTL Arabic & Persian mirroring). |
+| 🔒 **Never lose your taskbar** | A separate `<1 MB` `--watch` watchdog restores your Windows taskbar and desktop icons automatically on quit, kill, or crash. |
 
 ---
 
-## Privacy
+## 🎨 Theme Studio — 16 Handcrafted Themes
 
-- **Zero telemetry, zero accounts.** Everything stays locally in `%LOCALAPPDATA%\Mizu`.
-- **Optional network calls only:**
-  - **Update check** (toggleable in *Settings → About*): checks [GitHub Releases](https://github.com/theshubzworld/Mizu/releases) for newer versions and verifies SHA-256 digests before updating.
+Open **Settings → Appearance** and move your cursor across the gallery — Mizu previews each look live on your desktop without restarting or breaking app icons.
+
+[**Try the interactive theme showcase on the Mizu Website →**](https://theshubzworld.github.io/Mizu/#themes)
+
+<details>
+<summary>See all 16 built-in themes</summary>
+
+| Light & Pastel | Dark & Atmospheric |
+| --- | --- |
+| `Liquid Light` | `Liquid Dark` |
+| `Frameless Air` | `Aurora Frost` |
+| `Sunset Ribbons` | `Sage Spine` |
+| `Sakura Dew` | `Aurora Pills` |
+| `Ghibli Sky` | `Velvet Cards` |
+| `Matcha Milk` | `Starlight Chibi` |
+| `Dewdrop Moss` | `Firefly Hollow` |
+| `Honeycomb Sun` | `Petal Canopy` |
+
+</details>
+
+---
+
+## ⌨️ Keyboard & mouse shortcuts
+
+| Shortcut | Action |
+| :-- | :-- |
+| `Win` or `Ctrl+Esc` | Open categorized Start & instant search (apps, files, Steam, Windows tools, math, timers, web) |
+| `Win+V` | Encrypted clipboard history (`Ctrl+P` pin, `Ctrl+Tab` filter images/text/files) |
+| `Alt+Tab` | Live window switcher (type to filter, number to jump, `Delete`/`Ctrl+W` to close) |
+| `Win+A` / `Win+N` | Quick settings (Wi-Fi, Bluetooth batteries, brightness, USB eject) / Notifications |
+| `Win+Ctrl+V` | Per-app volume mixer and audio output switcher |
+| `Win+1`…`9` | Focus app on bar (`+Shift` opens a new window) |
+| `Win+X` | Windows power tools, Terminal, and session actions (`Shift+Restart` for Windows Recovery) |
+| Scroll over pill / status | Adjust volume (or switch virtual desktops) |
+| Drag window preview card | Move that window directly — including across monitors |
+
+*Every shortcut can be handed back to Windows individually under **Settings → Shortcuts**.*
+
+---
+
+## 🔒 Privacy by design
+
+- **Zero telemetry, zero accounts.** All config, notes, and encrypted clipboard items stay locally in `%LOCALAPPDATA%\Mizu`.
+- **Optional network features only:**
+  - **Update check** (toggleable in *Settings → About*): checks [GitHub Releases](https://github.com/theshubzworld/Mizu/releases) and verifies SHA-256 digests before applying any update.
   - **Weather** (when enabled): queries [Open-Meteo](https://open-meteo.com).
   - **Lyrics** (when enabled): queries [LRCLIB](https://lrclib.net) with song title and artist.
-  - **GitHub / ICS / custom AI limit URLs**: only contacted if you explicitly configure them.
+  - **GitHub / ICS / custom AI plan limit URLs**: contacted only if you configure them yourself.
 
 ---
 
-## Architecture
+## 🛠️ Building from source
+
+### Prerequisites
+- Windows 11 (x64 or ARM64)
+- [Rust 1.90+](https://rustup.rs) + Visual Studio C++ Build Tools
+- Optional: NSIS (`makensis.exe`) to compile the Windows Setup Installer
+
+```powershell
+git clone https://github.com/theshubzworld/Mizu.git
+cd Mizu
+cargo test --workspace
+cargo build --release -p smooth-shell
+# Standalone binary: target\release\mizu.exe
+
+# Optional Windows installer:
+makensis /DVERSION=1.0.0 installer\mizu.nsi
+# Setup executable: out\Mizu-Setup-1.0.0.exe
+```
+
+<details>
+<summary>Workspace crate map</summary>
 
 | Crate | Responsibility |
-|---|---|
+| --- | --- |
 | [`crates/motion`](crates/motion) | Interruptible spring physics |
 | [`crates/shapes`](crates/shapes) | Color spaces, wallpaper palette extraction, geometry |
-| [`crates/compose`](crates/compose) | Direct2D / DirectComposition liquid glass, shadows, and typography |
-| [`crates/core`](crates/core) | Platform-independent state, themes, layouts, presets, and i18n (40 languages) |
-| [`crates/platform`](crates/platform) | Win32 windows, audio, media, notifications, firewall/network, taskbar |
-| [`crates/shell`](crates/shell) | The `mizu.exe` desktop shell application |
+| [`crates/compose`](crates/compose) | Direct2D / DirectComposition glass, shadows, and typography |
+| [`crates/core`](crates/core) | Platform-independent state, themes, layouts, presets, and 40-language i18n |
+| [`crates/platform`](crates/platform) | Win32 windows, audio, media, notifications, firewall, taskbar |
+| [`crates/shell`](crates/shell) | The `mizu.exe` desktop shell binary |
+
+</details>
 
 ---
 
-## Licence & Attribution
+## 📄 Licence & Attribution
 
-Mizu is free software licensed under the [GNU General Public License v3.0](LICENSE).  
+Mizu is free software licensed under the **[GNU General Public License v3.0](LICENSE)**.  
 `motion`, `shapes`, and `compose` remain dual-licensed under MIT / Apache-2.0.
 
 **Based on [Smooth](https://github.com/fursonek/smooth)** by Smooth contributors.  
 Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
 
-Mizu is an independent project by **Shubz World**, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.
+Mizu is an independent project by **[Shubz World](https://github.com/theshubzworld)**, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.

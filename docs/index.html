@@ -1,0 +1,845 @@
+<!doctype html>
+<html lang="en" data-theme="paper">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Mizu — Liquid-Glass Dock &amp; Living Desktop for Windows 11</title>
+    <meta
+      name="description"
+      content="Dock. Theme. Live. Flow. Native Rust liquid-glass dock, 16 handcrafted themes with live hover preview, audio-reactive living wallpapers, desktop companion, and floating pill for Windows 11."
+    />
+    <meta name="author" content="Shubz World (@theshubzworld)" />
+    <link rel="icon" type="image/svg+xml" href="./assets/mark.svg" />
+    <link rel="icon" type="image/png" href="./assets/icon-512.png" />
+
+    <!-- Open Graph / Social Preview -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://theshubzworld.github.io/Mizu/" />
+    <meta property="og:title" content="Mizu — Liquid-Glass Dock &amp; Living Desktop for Windows 11" />
+    <meta
+      property="og:description"
+      content="Free, native Rust Windows 11 desktop shell with 16 handcrafted themes, audio-reactive living wallpapers, desktop companion, Setup Cards, and zero Electron overhead."
+    />
+    <meta property="og:image" content="https://theshubzworld.github.io/Mizu/assets/og-banner.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Mizu — Liquid-Glass Dock &amp; Living Desktop for Windows 11" />
+    <meta name="twitter:image" content="https://theshubzworld.github.io/Mizu/assets/og-banner.png" />
+
+    <link rel="canonical" href="https://theshubzworld.github.io/Mizu/" />
+    <link rel="preload" href="./assets/fonts/jakarta-800.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./assets/fonts/jakarta-500.woff2" as="font" type="font/woff2" crossorigin />
+    <script>
+      try {
+        var t = localStorage.getItem('mizu-site-theme');
+        if (t === 'light') t = 'paper';
+        if (['paper', 'matcha', 'dark', 'espresso'].indexOf(t) !== -1) {
+          document.documentElement.dataset.theme = t;
+        }
+      } catch (e) {}
+    </script>
+    <link rel="stylesheet" href="./styles.css?v=1" />
+  </head>
+  <body>
+    <div class="clapper-ribbon" aria-hidden="true"></div>
+
+    <!-- 1. STICKY HEADER (Strict Single-Line Invariant) -->
+    <header class="site-header">
+      <div class="container nav-inner">
+        <a href="#top" class="brand" aria-label="Mizu Home">
+          <img src="./assets/mark.svg" alt="" class="brand-mark" width="34" height="34" />
+          <span>Mi<span class="brand-accent">zu</span></span>
+        </a>
+
+        <button type="button" class="menu-toggle btn btn-secondary btn-sm" aria-controls="site-nav" aria-expanded="false" aria-label="Menu">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M2 4h16M2 10h16M2 16h16" />
+          </svg>
+        </button>
+
+        <nav id="site-nav" class="nav-links" aria-label="Primary">
+          <a href="#features">Features</a>
+          <a href="#themes">Themes</a>
+          <a href="#shortcuts">Shortcuts</a>
+          <a href="#compare">Compare</a>
+          <a href="#releases">Releases</a>
+          <a href="#more-apps">More Apps</a>
+        </nav>
+
+        <div class="nav-actions">
+          <div class="theme-switcher" role="group" aria-label="Website Theme Switcher">
+            <button type="button" class="theme-dot active" data-set-theme="paper" title="Warm Paper"></button>
+            <button type="button" class="theme-dot" data-set-theme="matcha" title="Matcha Cream"></button>
+            <button type="button" class="theme-dot" data-set-theme="dark" title="Carbon Dark"></button>
+            <button type="button" class="theme-dot" data-set-theme="espresso" title="Midnight Espresso"></button>
+          </div>
+          <a
+            href="https://github.com/theshubzworld/Mizu"
+            target="_blank"
+            rel="noopener"
+            class="btn btn-secondary btn-sm"
+            aria-label="GitHub"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.57.1.78-.25.78-.55v-1.94c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.25.45-2.28 1.19-3.08-.12-.29-.52-1.46.11-3.04 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.58.23 2.75.11 3.04.74.8 1.19 1.83 1.19 3.08 0 4.41-2.69 5.39-5.25 5.67.41.36.78 1.07.78 2.15v3.19c0 .31.21.66.79.55A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z" />
+            </svg>
+            <span class="btn-text-hide">GitHub</span>
+          </a>
+          <a
+            data-download-setup
+            href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/Mizu-Setup-1.0.0.exe"
+            class="btn btn-primary btn-sm"
+          >
+            Get Mizu <span class="btn-text-hide" data-latest-version>v1.0.0</span>
+          </a>
+        </div>
+      </div>
+    </header>
+
+    <main id="top">
+      <!-- 2. SPLIT HERO -->
+      <section class="hero">
+        <div class="container hero-grid">
+          <div>
+            <div class="eyebrow">
+              <span class="rec-dot" aria-hidden="true"></span>
+              Native Rust Windows 11 Shell · Zero Electron
+            </div>
+            <h1>
+              Dock. Theme.<br />
+              Live. <span class="accent">Flow.</span>
+            </h1>
+            <p class="hero-sub">
+              A free, open-source liquid-glass dock and living desktop for Windows 11 written in native
+              <strong>Rust + DirectComposition</strong>. Switch between 16 handcrafted themes on hover,
+              animate your desktop with audio-reactive wallpapers, and keep a crash-safe taskbar guard at ~5 MB.
+            </p>
+
+            <div class="hero-cta-row">
+              <a
+                data-download-setup
+                href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/Mizu-Setup-1.0.0.exe"
+                class="btn btn-primary btn-lg"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Download Installer <span data-latest-version>v1.0.0</span>
+              </a>
+              <a
+                href="https://github.com/theshubzworld/Mizu"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary btn-lg"
+              >
+                View Source
+              </a>
+            </div>
+
+            <div class="release-meta">
+              <span class="meta-pill">Version: <strong data-latest-version>v1.0.0</strong></span>
+              <span class="meta-pill">Binary: <strong>5.18 MB Rust</strong></span>
+              <span class="meta-pill">License: <strong>GPL-3.0</strong></span>
+              <span class="meta-pill">Account: <strong>None required</strong></span>
+            </div>
+
+            <p class="smartscreen-note">
+              Unsigned open-source build — verify SHA-256 below or run <code>mizu.exe --try</code> beside your normal taskbar.
+            </p>
+          </div>
+
+          <!-- Interactive Mizu Studio Monitor -->
+          <div class="studio-monitor" aria-label="Interactive Mizu Live Desktop Preview">
+            <div class="monitor-chrome">
+              <div class="traffic-lights" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </div>
+              <div class="monitor-title" id="monitor-title">Mizu 1.0 · DirectComposition · Theme Studio</div>
+            </div>
+
+            <div class="mizu-stage" id="mizu-stage">
+              <svg class="stage-waves" viewBox="0 0 600 330" preserveAspectRatio="none" aria-hidden="true">
+                <path d="M0 245 Q 150 175 300 225 T 600 198 L 600 330 L 0 330 Z" fill="rgba(56,189,248,0.28)" />
+                <path d="M0 278 Q 170 230 330 268 T 600 240 L 600 330 L 0 330 Z" fill="rgba(244,63,94,0.24)" />
+              </svg>
+
+              <div class="stage-top">
+                <div class="stage-pill">
+                  <span class="pill-art" aria-hidden="true"></span>
+                  <span id="stage-pill-label">Northern Pulse · 5-Band Audio</span>
+                  <span class="pill-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                </div>
+                <span class="stage-mode-badge" id="stage-mode-badge">THEME STUDIO · 16 PRESETS</span>
+              </div>
+
+              <div class="stage-center">
+                <div class="stage-card-head">
+                  <span>Hover a theme to preview live</span>
+                  <span>0 ms lag</span>
+                </div>
+                <div class="stage-swatches">
+                  <button type="button" class="mini-preset" data-preset="ghibli">
+                    <span class="mini-preset-bar" style="background:linear-gradient(135deg,#bae6fd,#e0f2fe,#fef3c7)"></span>
+                    Ghibli Sky
+                  </button>
+                  <button type="button" class="mini-preset active" data-preset="aurora">
+                    <span class="mini-preset-bar" style="background:linear-gradient(135deg,#0f172a,#1e3a5f,#10b981)"></span>
+                    Aurora Frost
+                  </button>
+                  <button type="button" class="mini-preset" data-preset="sunset">
+                    <span class="mini-preset-bar" style="background:linear-gradient(135deg,#fb923c,#f43f5e,#9d174d)"></span>
+                    Sunset Ribbons
+                  </button>
+                  <button type="button" class="mini-preset" data-preset="velvet">
+                    <span class="mini-preset-bar" style="background:linear-gradient(135deg,#1e1b4b,#4c1d95,#c084fc)"></span>
+                    Velvet Cards
+                  </button>
+                </div>
+              </div>
+
+              <div class="stage-bottom">
+                <div class="companion-sprite" id="companion-sprite">✦ Patrolling dock rim · 60fps</div>
+                <div class="sim-dock">
+                  <div class="sim-island">CPU 14% · RAM 38%</div>
+                  <div class="sim-island">
+                    <img src="./assets/mark.svg" alt="" width="22" height="22" />
+                    <span class="sim-app" style="background:#f59e0b">F</span>
+                    <span class="sim-app" style="background:#0ea5e9">E</span>
+                    <span class="sim-app" style="background:#10b981">&gt;_</span>
+                    <span class="sim-app" style="background:#8b5cf6">C</span>
+                  </div>
+                  <div class="sim-island">22° · 19:50</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="monitor-dock" role="tablist" aria-label="Simulator Modes">
+              <button type="button" class="dock-tab active" data-mode="themes">Theme Studio</button>
+              <button type="button" class="dock-tab" data-mode="pill">Live Pill</button>
+              <button type="button" class="dock-tab" data-mode="wall">Living Wall</button>
+              <button type="button" class="dock-tab" data-mode="companion">Companion</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 5-CARD METRICS STRIP -->
+      <section class="metrics-strip" aria-label="Key Performance Metrics">
+        <div class="container metrics-grid">
+          <div class="metric-card">
+            <div class="metric-val">5.18 MB</div>
+            <div class="metric-label">Single Native Exe</div>
+            <div class="metric-sub">Zero VC++ runtime required</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">0 MB</div>
+            <div class="metric-label">Electron Overhead</div>
+            <div class="metric-sub">Pure Rust + DirectComposition</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">16</div>
+            <div class="metric-label">Handcrafted Themes</div>
+            <div class="metric-sub">Instant live hover preview</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">40</div>
+            <div class="metric-label">Languages + RTL</div>
+            <div class="metric-sub">Full Arabic &amp; Persian mirroring</div>
+          </div>
+          <div class="metric-card">
+            <div class="metric-val">100%</div>
+            <div class="metric-label">Local &amp; Open</div>
+            <div class="metric-sub">GPL-3.0 · zero telemetry</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. 6-CARD FEATURES GRID -->
+      <section id="features" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">Core Capabilities</span>
+            <h2>Everything your Windows 11 desktop wishes it had</h2>
+            <p>
+              Built on Smooth 0.7.1's rock-solid compositor core and expanded with visual customization,
+              living art, desktop companions, and system-level convenience.
+            </p>
+          </div>
+
+          <div class="features-grid">
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.93 0 1.5-.67 1.5-1.5 0-.39-.15-.74-.39-1.01-.23-.26-.38-.61-.38-.99 0-.83.67-1.5 1.5-1.5H16c3.31 0 6-2.69 6-6 0-4.96-4.49-9-10-9z"/></svg>
+                </div>
+                <span class="feature-tag">16 PRESETS</span>
+              </div>
+              <h3>Theme Studio + Hover Preview</h3>
+              <p>Hover any of 16 glass, gradient, and matte themes to preview on your real desktop instantly — click to lock it in.</p>
+              <ul class="feature-bullets">
+                <li>Ghibli Sky, Sakura Dew, Sunset Ribbons &amp; more</li>
+                <li>Live blur, tint, shadows &amp; corner radius</li>
+                <li>Zero icon flicker on Light ↔ Dark flips</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12c2-4 5-4 7 0s5 4 7 0 5-4 6 0"/><path d="M2 17c2-4 5-4 7 0s5 4 7 0 5-4 6 0"/><path d="M2 7c2-4 5-4 7 0s5 4 7 0 5-4 6 0"/></svg>
+                </div>
+                <span class="feature-tag">GPU CANVAS</span>
+              </div>
+              <h3>Smart Living Wallpapers</h3>
+              <p>Direct2D procedural wallpapers that sit cleanly behind your desktop icons and adapt to your active theme and music.</p>
+              <ul class="feature-bullets">
+                <li>Coupled to live 5-band audio spectrum</li>
+                <li>Adapts to album art &amp; time of day</li>
+                <li>Auto-pauses when Windows saves power</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+                </div>
+                <span class="feature-tag">INTERACTIVE</span>
+              </div>
+              <h3>Desktop Companion &amp; Shelf</h3>
+              <p>Bring your dock to life with an expressive patrolling companion plus snap-aligned glass desktop widgets.</p>
+              <ul class="feature-bullets">
+                <li>Walks inline or hops onto the top dock rim</li>
+                <li>Dances to live audio beats &amp; alerts</li>
+                <li>Desktop Shelf avoids horizontal &amp; vertical bars</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="10" rx="5"/><circle cx="8" cy="12" r="2"/><path d="M13 12h5"/></svg>
+                </div>
+                <span class="feature-tag">LIVE PILL</span>
+              </div>
+              <h3>Floating Islands &amp; Dynamic Pill</h3>
+              <p>One modular bar on every monitor — bottom, top, left, or right — with a smart pill that expands on demand.</p>
+              <ul class="feature-bullets">
+                <li>Music controls, lyrics, timers &amp; notifications</li>
+                <li>Win+V encrypted clipboard with OCR &amp; QR</li>
+                <li>AI plan usage rings, CPU/GPU/RAM &amp; weather</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                </div>
+                <span class="feature-tag">SHARE &amp; CONTROL</span>
+              </div>
+              <h3>Setup Cards &amp; Firewall Blocker</h3>
+              <p>Share your exact look in one click and block noisy outbound apps via Windows Defender Firewall right from Settings.</p>
+              <ul class="feature-bullets">
+                <li>Export PNG Setup Cards &amp; <code>MIZU1:</code> codes</li>
+                <li>Backward-compatible with <code>SMOOTH1:</code> &amp; TOML</li>
+                <li>Clean categorized Start Menu without clutter</li>
+              </ul>
+            </article>
+
+            <article class="feature-card">
+              <div class="feature-top">
+                <div class="feature-icon" aria-hidden="true">
+                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </div>
+                <span class="feature-tag">TASKBAR SAFE</span>
+              </div>
+              <h3>Watchdog Guard &amp; Migration</h3>
+              <p>No system files touched, no DLL injection, no admin rights required — your Windows taskbar always comes back.</p>
+              <ul class="feature-bullets">
+                <li>Separate &lt;1 MB <code>--watch</code> recovery process</li>
+                <li>Emergency <code>mizu.exe --restore</code> anytime</li>
+                <li>Auto-migrates existing Smooth settings safely</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. INTERACTIVE THEMES & REAL SCREENSHOTS SHOWCASE -->
+      <section id="themes" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">Appearance &amp; Real Renders</span>
+            <h2>4 website themes, 16 desktop themes — real pixels</h2>
+            <p>
+              Try the 4 Shubz World light &amp; dark site themes on the left, and inspect real offscreen
+              DirectComposition renders straight from <code>mizu.exe --render</code> on the right.
+            </p>
+          </div>
+
+          <div class="showcase-grid">
+            <div class="panel-card">
+              <h3>Website Theme Switcher</h3>
+              <p class="panel-sub">Hover to preview or click to save across visits.</p>
+
+              <div class="swatch-grid">
+                <button type="button" class="swatch-btn active" data-swatch-theme="paper">
+                  <span class="swatch-dot" style="background:linear-gradient(135deg,#fbf8f3 50%,#0ea5e9 50%)"></span>
+                  <span>Warm Paper<span class="swatch-sub">Editorial · Sky</span></span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-theme="matcha">
+                  <span class="swatch-dot" style="background:linear-gradient(135deg,#e7f1e3 50%,#059669 50%)"></span>
+                  <span>Matcha Cream<span class="swatch-sub">Botanical · Calm</span></span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-theme="dark">
+                  <span class="swatch-dot" style="background:linear-gradient(135deg,#0c0d12 50%,#38bdf8 50%)"></span>
+                  <span>Carbon Dark<span class="swatch-sub">Deep Glass · Cyan</span></span>
+                </button>
+                <button type="button" class="swatch-btn" data-swatch-theme="espresso">
+                  <span class="swatch-dot" style="background:linear-gradient(135deg,#1c1612 50%,#fb7185 50%)"></span>
+                  <span>Midnight Espresso<span class="swatch-sub">Warm Roast · Coral</span></span>
+                </button>
+              </div>
+
+              <h3>All 16 Built-In Mizu Themes</h3>
+              <p class="panel-sub">Included out of the box inside Settings → Appearance:</p>
+              <div class="mizu-themes-list">
+                <span class="mizu-theme-chip">Liquid Light</span>
+                <span class="mizu-theme-chip">Liquid Dark</span>
+                <span class="mizu-theme-chip">Frameless Air</span>
+                <span class="mizu-theme-chip">Aurora Frost</span>
+                <span class="mizu-theme-chip">Sage Spine</span>
+                <span class="mizu-theme-chip">Sunset Ribbons</span>
+                <span class="mizu-theme-chip">Aurora Pills</span>
+                <span class="mizu-theme-chip">Velvet Cards</span>
+                <span class="mizu-theme-chip">Sakura Dew</span>
+                <span class="mizu-theme-chip">Ghibli Sky</span>
+                <span class="mizu-theme-chip">Matcha Milk</span>
+                <span class="mizu-theme-chip">Starlight Chibi</span>
+                <span class="mizu-theme-chip">Dewdrop Moss</span>
+                <span class="mizu-theme-chip">Honeycomb Sun</span>
+                <span class="mizu-theme-chip">Firefly Hollow</span>
+                <span class="mizu-theme-chip">Petal Canopy</span>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="shot-tabs" role="tablist" aria-label="Mizu Real Screenshots">
+                <button type="button" class="shot-tab active" data-shot="themes">Theme Studio</button>
+                <button type="button" class="shot-tab" data-shot="bar">Floating Bar</button>
+                <button type="button" class="shot-tab" data-shot="about">Dark Glass</button>
+                <button type="button" class="shot-tab" data-shot="welcome">Welcome</button>
+              </div>
+              <div class="shot-frame">
+                <img id="showcase-shot" src="./assets/shot-themes.png" alt="Mizu Theme Studio with 16 handcrafted glass and gradient themes" />
+              </div>
+              <p class="shot-caption" id="showcase-caption">
+                Real offscreen render: Settings → Appearance showing all 16 Theme Studio presets with instant live hover preview.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. TABBED SHORTCUTS & CLI REFERENCE PANEL -->
+      <section id="shortcuts" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">Controls &amp; CLI</span>
+            <h2>Fast on keyboard, fluid on mouse &amp; touch</h2>
+            <p>Every Windows key hook can be toggled individually in Settings whenever you prefer native Windows handling.</p>
+          </div>
+
+          <div class="shortcut-panel">
+            <div class="shortcut-tabs" role="tablist" aria-label="Reference Tabs">
+              <button type="button" class="sc-tab active" data-ref-tab="keyboard">Keyboard Shortcuts</button>
+              <button type="button" class="sc-tab" data-ref-tab="mouse">Mouse &amp; Touch</button>
+              <button type="button" class="sc-tab" data-ref-tab="cli">CLI Flags</button>
+              <button type="button" class="sc-tab" data-ref-tab="backup">Share &amp; Backup</button>
+            </div>
+            <div class="shortcut-body" id="shortcut-body"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 7. COMPARISON TABLE -->
+      <section id="compare" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">How Mizu Compares</span>
+            <h2>Native speed without giving up personality</h2>
+          </div>
+
+          <div class="table-wrap">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th>Feature</th>
+                  <th class="col-mizu">Mizu</th>
+                  <th>Windows 11 Taskbar</th>
+                  <th>Electron / Web Docks</th>
+                  <th>Skin Suites</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Native DirectComposition binary (~5 MB)</td>
+                  <td class="col-mizu"><span class="yes">✓ Yes (Rust)</span></td>
+                  <td><span class="yes">✓ Yes</span></td>
+                  <td><span class="no">✗ 150–400 MB RAM</span></td>
+                  <td><span class="no">Partial</span></td>
+                </tr>
+                <tr>
+                  <td>16 handcrafted themes + instant hover preview</td>
+                  <td class="col-mizu"><span class="yes">✓ Built-in</span></td>
+                  <td><span class="no">✗ Light/Dark only</span></td>
+                  <td><span class="no">Manual CSS</span></td>
+                  <td><span class="no">Separate packs</span></td>
+                </tr>
+                <tr>
+                  <td>Audio-reactive Living Wallpapers + Companion</td>
+                  <td class="col-mizu"><span class="yes">✓ Integrated</span></td>
+                  <td><span class="no">✗ None</span></td>
+                  <td><span class="no">✗ None</span></td>
+                  <td><span class="no">Paid add-ons</span></td>
+                </tr>
+                <tr>
+                  <td>Encrypted Win+V Clipboard (OCR + QR) &amp; Live Pill</td>
+                  <td class="col-mizu"><span class="yes">✓ Built-in</span></td>
+                  <td><span class="no">Basic text/image</span></td>
+                  <td><span class="no">✗ None</span></td>
+                  <td><span class="no">✗ None</span></td>
+                </tr>
+                <tr>
+                  <td>Top / Left / Right / Bottom multi-monitor docks</td>
+                  <td class="col-mizu"><span class="yes">✓ All 4 edges</span></td>
+                  <td><span class="no">✗ Bottom only</span></td>
+                  <td><span class="yes">✓ Usually</span></td>
+                  <td><span class="yes">✓ Usually</span></td>
+                </tr>
+                <tr>
+                  <td>Crash-safe taskbar watchdog (no system file hacks)</td>
+                  <td class="col-mizu"><span class="yes">✓ Automatic</span></td>
+                  <td><span class="yes">✓ Built-in</span></td>
+                  <td><span class="no">Manual restore</span></td>
+                  <td><span class="no">DLL hooks</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- 8. 2-COLUMN RELEASES + PRIVACY & BUILD FROM SOURCE -->
+      <section id="releases" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">Download &amp; Verify</span>
+            <h2>Zero-setup Windows installer or portable binary</h2>
+          </div>
+
+          <div class="two-col">
+            <div class="panel-card">
+              <h3>Latest Release · <span data-latest-version>v1.0.0</span></h3>
+              <p class="panel-sub">Windows 11 (x64). No administrator rights or VC++ redistributable needed.</p>
+
+              <div class="download-stack">
+                <a
+                  data-download-setup
+                  href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/Mizu-Setup-1.0.0.exe"
+                  class="btn btn-primary btn-lg"
+                >
+                  Download Mizu-Setup-1.0.0.exe (<span id="setup-size">2.63 MB</span>)
+                </a>
+                <a
+                  data-download-portable
+                  href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/mizu.exe"
+                  class="btn btn-secondary btn-lg"
+                >
+                  Download Portable mizu.exe (<span id="portable-size">5.18 MB</span>)
+                </a>
+              </div>
+
+              <div class="hash-box" aria-label="SHA-256 Checksums">
+                <div><strong>SHA-256 (v1.0.0)</strong></div>
+                <div>c3bf6c76c5b4e2d2f8e21b0d879e7a28cf052faf70cca94f9e85a0f3aa10b611 &nbsp;Mizu-Setup-1.0.0.exe</div>
+                <div>8778aabc1eef7531fc1c1819095c06e03077add56b122dcc1b722a76eca71018 &nbsp;mizu.exe</div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <h3>Privacy &amp; Build From Source</h3>
+              <p class="panel-sub">
+                Zero telemetry, zero accounts. Everything stays in <code>%LOCALAPPDATA%\Mizu</code>.
+                Only optional features (update checks, Open-Meteo weather, LRCLIB lyrics, custom URLs) touch the network.
+              </p>
+              <pre class="code-block"><code>git clone https://github.com/theshubzworld/Mizu.git
+cd Mizu
+cargo test --workspace
+cargo build --release -p smooth-shell
+# Output: target\release\mizu.exe</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. MORE APPS BY SHUBZ WORLD -->
+      <section id="more-apps" class="section">
+        <div class="container">
+          <div class="section-head">
+            <span class="section-kicker">Shubz World Suite</span>
+            <h2>More local-first Windows apps by Shubz World</h2>
+            <p>Zero accounts, zero watermarks, zero subscription traps — crafted for fast Windows workflows.</p>
+          </div>
+
+          <div class="more-apps-stack">
+            <!-- ShutDaCut -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/shutdacut-icon-128.png" alt="ShutDaCut icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>ShutDaCut</h3>
+                    <span class="feature-tag">AI Video Editor · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">4K60 GPU</span>
+                  </div>
+                  <p>
+                    Cut. Caption. Grade. Upscale. Free local-first Windows video editor with multitrack timeline,
+                    100 motion titles, live .CUBE LUT previews, word-synced captions, MCP agent editing, and optional RTX NGX upscaling.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Direct3D 11 Export</span>
+                    <span>55 MCP Tools</span>
+                    <span>Zero Watermark</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/ShutDaCut/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/ShutDaCut" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+
+            <!-- SliceRing -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/slicering-icon-128.png" alt="SliceRing icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>SliceRing</h3>
+                    <span class="feature-tag">Radial File &amp; Media Launcher · Windows 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">Local-First</span>
+                  </div>
+                  <p>
+                    Hold. Spin. Done. Instant radial ring right under your cursor for zero-friction image/video/audio
+                    compression with real measured output bytes, format conversion, and batch quick actions.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Radial Cursor Menu</span>
+                    <span>Real Byte Previews</span>
+                    <span>Originals Safe</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/SliceRing/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/SliceRing" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+
+            <!-- Recordme -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/recordme-icon-128.png" alt="Recordme icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>Recordme</h3>
+                    <span class="feature-tag">Screen Recorder &amp; Snip · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">Offline OCR</span>
+                  </div>
+                  <p>
+                    System-tray Windows capture &amp; motion studio. 5 ms freeze-frame screenshots with Win32 auto window snap,
+                    13-tool Paint Studio, 65 ms offline Windows OCR, and 60fps auto-zoom screen recording.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Smart Auto-Zoom</span>
+                    <span>13 Paint Tools</span>
+                    <span>65 ms Offline OCR</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/RecordME/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/RecordME" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+
+            <!-- Owlio -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/owlio-icon-128.png" alt="Owlio icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>Owlio</h3>
+                    <span class="feature-tag">Voice Typing · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">100% Offline</span>
+                  </div>
+                  <p>
+                    Speak naturally and watch it appear anywhere on Windows — powered by local Whisper, Bodhan Flex &amp;
+                    Parakeet TDT across 100+ languages including 27 Indian languages &amp; Hinglish.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Local CPU &amp; NVIDIA GPU</span>
+                    <span>100+ Languages + Hinglish</span>
+                    <span>No Account</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/OwliO/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/OwliO" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+
+            <!-- LiftDaFrame -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/liftdaframe-icon-128.png" alt="LiftDaFrame icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>LiftDaFrame</h3>
+                    <span class="feature-tag">120 FPS &amp; 4K Video AI · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">100% Local GPU</span>
+                  </div>
+                  <p>
+                    Smooth. Upscale. Remaster. Free local-first Windows video AI studio powered by RIFE 60/120 FPS
+                    optical flow, NVIDIA Maxine RTX 4K Super-Resolution, and Dual AI batch chaining.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>RIFE 120 FPS</span>
+                    <span>RTX VSR 4K</span>
+                    <span>Batch AI Chain</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/LiftDaFrame/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/LiftDaFrame" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+
+            <!-- WinMaid -->
+            <div class="more-app-card">
+              <div class="more-app-left">
+                <img src="./assets/winmaid-icon-128.png" alt="WinMaid icon" class="more-app-icon" width="64" height="64" />
+                <div class="more-app-info">
+                  <div class="more-app-title-row">
+                    <h3>WinMaid</h3>
+                    <span class="feature-tag">System Cleaner &amp; Storage Studio · Windows 10 / 11</span>
+                    <span class="feature-tag" style="color: var(--emerald);">Safe &amp; Transparent</span>
+                  </div>
+                  <p>
+                    Clean caches, visualize disk usage, inspect startup apps, and reclaim gigabytes safely with transparent
+                    file previews and zero sneaky registry cleaners.
+                  </p>
+                  <div class="more-app-pills">
+                    <span>Disk Space Map</span>
+                    <span>Startup Manager</span>
+                    <span>Zero Bloat</span>
+                  </div>
+                </div>
+              </div>
+              <div class="more-app-actions">
+                <a href="https://theshubzworld.github.io/WinMaid/" target="_blank" rel="noopener" class="btn btn-primary btn-sm">Visit Website ↗</a>
+                <a href="https://github.com/theshubzworld/WinMaid" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">GitHub Repo</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 10. BOTTOM CTA BANNER -->
+      <section class="section" style="padding-top: 20px;">
+        <div class="container">
+          <div class="cta-banner">
+            <div>
+              <h2>Ready to upgrade your Windows 11 desktop?</h2>
+              <p>Install Mizu in seconds, hover through 16 themes live, and enjoy a native 5 MB shell with zero telemetry.</p>
+            </div>
+            <div class="cta-actions">
+              <a
+                data-download-setup
+                href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.0/Mizu-Setup-1.0.0.exe"
+                class="btn btn-primary btn-lg"
+              >
+                Get Mizu <span data-latest-version>v1.0.0</span>
+              </a>
+              <a
+                href="https://buymeacoffee.com/shubzworld"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-coffee btn-lg"
+              >
+                Buy Me a Coffee
+              </a>
+              <a
+                href="https://github.com/theshubzworld/Mizu"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-secondary btn-lg"
+                style="background:#1c1f2b; color:#fffdf9; border-color:rgba(255,255,255,0.22);"
+              >
+                Star on GitHub
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- MAKER FOOTER -->
+    <footer class="site-footer">
+      <div class="container">
+        <div class="footer-inner">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <img src="./assets/mark.svg" alt="" width="24" height="24" />
+            <span><strong>Mizu</strong> &middot; GPL-3.0 (based on <a href="https://github.com/fursonek/smooth" target="_blank" rel="noopener" style="text-decoration:underline;">Smooth</a>) &middot; Windows 11</span>
+          </div>
+          <div class="footer-links">
+            <a href="https://github.com/theshubzworld/Mizu" target="_blank" rel="noopener">Repository</a>
+            <a href="https://github.com/theshubzworld/Mizu/releases" target="_blank" rel="noopener">Releases</a>
+            <a href="https://github.com/theshubzworld/Mizu/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>
+            <a href="https://github.com/theshubzworld/Mizu/blob/main/LICENSE" target="_blank" rel="noopener">GPL-3.0 License</a>
+            <a href="https://buymeacoffee.com/shubzworld" target="_blank" rel="noopener">Support ☕</a>
+            <a href="https://github.com/theshubzworld/Mizu/issues" target="_blank" rel="noopener">Report Issue</a>
+          </div>
+        </div>
+
+        <div class="footer-maker">
+          <div class="maker-id">
+            <img
+              src="https://avatars.githubusercontent.com/u/176368083?v=4&s=64"
+              alt="Shubz World"
+              class="maker-avatar"
+              width="28"
+              height="28"
+              loading="lazy"
+            />
+            <span>Built by <strong>Shubz World</strong></span>
+          </div>
+          <div class="maker-socials">
+            <a href="https://buymeacoffee.com/shubzworld" target="_blank" rel="noopener" class="social-pill social-pill-coffee">☕ Buy Me a Coffee</a>
+            <a href="https://theinstadna.com" target="_blank" rel="noopener" class="social-pill">theinstadna.com</a>
+            <a href="https://github.com/theshubzworld" target="_blank" rel="noopener" class="social-pill">@theshubzworld</a>
+            <a href="https://instagram.com/theinstadna" target="_blank" rel="noopener" class="social-pill">@theinstadna</a>
+            <a href="https://instagram.com/shubz.ai.labs" target="_blank" rel="noopener" class="social-pill">@shubz.ai.labs</a>
+          </div>
+        </div>
+      </div>
+    </footer>
+
+    <script src="./app.js?v=1"></script>
+  </body>
+</html>

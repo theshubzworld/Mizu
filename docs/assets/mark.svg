@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <!-- Left sculpted pillar: Ghibli Cerulean Sky -->
+    <linearGradient id="mizu-left" x1="12%" y1="10%" x2="88%" y2="90%">
+      <stop offset="0%" stop-color="#38BDF8"/>
+      <stop offset="52%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#1E3A8A"/>
+    </linearGradient>
+    <!-- Center liquid fold: Golden Sun to Sunset Coral -->
+    <linearGradient id="mizu-mid" x1="18%" y1="6%" x2="84%" y2="92%">
+      <stop offset="0%" stop-color="#FEF08A"/>
+      <stop offset="48%" stop-color="#FB923C"/>
+      <stop offset="100%" stop-color="#F43F5E"/>
+    </linearGradient>
+    <!-- Right sculpted pillar: Peach Glow to Sakura Pink & Twilight Violet -->
+    <linearGradient id="mizu-right" x1="16%" y1="10%" x2="88%" y2="90%">
+      <stop offset="0%" stop-color="#FDBA74"/>
+      <stop offset="50%" stop-color="#F472B6"/>
+      <stop offset="100%" stop-color="#7C3AED"/>
+    </linearGradient>
+    <!-- Floating liquid-glass dock pill: Sky -> Indigo -> Sunset -->
+    <linearGradient id="mizu-dock" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0EA5E9"/>
+      <stop offset="50%" stop-color="#6366F1"/>
+      <stop offset="100%" stop-color="#FB923C"/>
+    </linearGradient>
+    <!-- Crisp glass specular rim -->
+    <linearGradient id="mizu-rim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.92"/>
+      <stop offset="55%" stop-color="#FFFFFF" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <!-- Sunlit water pearl orb above center valley -->
+    <radialGradient id="mizu-orb" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#FFFBEB"/>
+      <stop offset="46%" stop-color="#FACC15"/>
+      <stop offset="100%" stop-color="#F97316"/>
+    </radialGradient>
+    <filter id="mizu-shadow" x="-18%" y="-18%" width="136%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="11" flood-color="#0B1020" flood-opacity="0.30"/>
+    </filter>
+    <filter id="mizu-glow" x="-22%" y="-26%" width="144%" height="160%">
+      <feDropShadow dx="0" dy="9" stdDeviation="13" flood-color="#4F46E5" flood-opacity="0.40"/>
+    </filter>
+  </defs>
+
+  <g transform="translate(-22, 4)">
+    <!-- 1. Left cerulean liquid pillar -->
+    <path d="M 88 342 C 70 342, 62 326, 67 308 L 114 142 C 122 110, 152 94, 184 102 C 202 108, 214 122, 222 142 L 172 318 C 166 336, 150 342, 132 342 Z"
+          fill="url(#mizu-left)" filter="url(#mizu-shadow)"/>
+    <path d="M 120 148 C 128 120, 154 106, 180 112" fill="none" stroke="url(#mizu-rim)" stroke-width="5.5" stroke-linecap="round"/>
+
+    <!-- 2. Right sunset-sakura liquid pillar -->
+    <path d="M 332 142 C 340 122, 352 108, 370 102 C 402 94, 432 110, 440 142 L 487 308 C 492 326, 484 342, 466 342 H 422 C 404 342, 388 336, 382 318 Z"
+          fill="url(#mizu-right)" filter="url(#mizu-shadow)"/>
+    <path d="M 374 112 C 400 106, 426 120, 434 148" fill="none" stroke="url(#mizu-rim)" stroke-width="5.5" stroke-linecap="round"/>
+
+    <!-- 3. Center golden-sunset liquid chevron ribbon -->
+    <g filter="url(#mizu-shadow)">
+      <path d="M 152 114 C 178 96, 214 106, 228 138 L 270 242 C 274 252, 282 252, 286 242 L 328 138 C 342 106, 378 96, 404 114 L 318 308 C 302 344, 254 344, 238 308 Z"
+            fill="url(#mizu-mid)"/>
+      <path d="M 162 116 C 184 104, 212 112, 224 140 L 266 244" fill="none" stroke="url(#mizu-rim)" stroke-width="5" stroke-linecap="round"/>
+    </g>
+
+    <!-- 4. Floating multi-theme liquid-glass dock pill -->
+    <g filter="url(#mizu-glow)">
+      <rect x="66" y="366" width="424" height="74" rx="37" fill="url(#mizu-dock)"/>
+      <rect x="68.5" y="368.5" width="419" height="69" rx="34.5" fill="none" stroke="url(#mizu-rim)" stroke-width="4.5"/>
+      <rect x="122" y="392" width="120" height="22" rx="11" fill="#FFFFFF" fill-opacity="0.95"/>
+      <circle cx="278" cy="403" r="12.5" fill="#FFFFFF" fill-opacity="0.86"/>
+      <circle cx="324" cy="403" r="12.5" fill="#FFFFFF" fill-opacity="0.64"/>
+      <rect x="358" y="392" width="76" height="22" rx="11" fill="#0F172A" fill-opacity="0.28"/>
+    </g>
+
+    <!-- 5. Sunlit floating orb accent -->
+    <circle cx="278" cy="102" r="36" fill="url(#mizu-orb)" filter="url(#mizu-glow)"/>
+    <ellipse cx="266" cy="90" rx="11.5" ry="6.8" transform="rotate(-26 266 90)" fill="#FFFFFF" fill-opacity="0.90"/>
+  </g>
+</svg>
