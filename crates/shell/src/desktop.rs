@@ -63,6 +63,7 @@ pub struct DesktopOverlay {
     surfaces: Vec<(What, Surface)>,
     leaving: Vec<Surface>,
     rail_bridge: Option<Rect>,
+    rail_proximity: Option<Rect>,
     region: Vec<(i32, i32, i32, i32, i32)>,
     hovered: Option<(usize, Place)>,
     /// Whether the pointer is currently over any card on this desktop layer (for idle peek fade).
@@ -109,6 +110,7 @@ impl DesktopOverlay {
             surfaces: vec![],
             leaving: vec![],
             rail_bridge: None,
+            rail_proximity: None,
             region: vec![],
             hovered: None,
             pointer_inside: false,
@@ -275,32 +277,38 @@ impl DesktopOverlay {
                 style => {
                     let max_y = (self.ctx.h - bottom_pad).max(top_pad + 100.0);
                     let (rail_x, rail_right, rail_cy, gap) = match style {
-                        DesktopShelfStyle::Spine => {
-                            let (rw, rh) = vd::rail_size(st);
-                            let rx = left_pad;
-                            let ry = ((self.ctx.h - rh) * 0.44).clamp(top_pad, (max_y - rh).max(top_pad));
-                            all.push((What::DesktopRail, rect(rx, ry, rw, rh)));
-                            (rx, rx + rw, ry + rh * 0.5, 12.0)
-                        }
-                        DesktopShelfStyle::Ribbons => {
+                        DesktopShelfStyle::Ribbons | DesktopShelfStyle::EdgeNotch => {
                             let (rw, rh) = vd::rail_size(st);
                             let rx = if st.cfg.bar.edge == Edge::Left { left_pad } else { -2.0 };
                             let ry = ((self.ctx.h - rh) * 0.44).clamp(top_pad, (max_y - rh).max(top_pad));
                             all.push((What::DesktopRail, rect(rx, ry, rw, rh)));
-                            (rx.max(0.0), rx + rw, ry + rh * 0.5, 8.0)
+                            (rx.max(0.0), rx + rw, ry + rh * 0.5, 10.0)
                         }
-                        DesktopShelfStyle::Pills => {
-                            let (pw, ph) = vd::rail_pill_size();
+                        DesktopShelfStyle::Pills | DesktopShelfStyle::WaterDroplets => {
+                            let (pw, ph) = vd::rail_pill_size(st);
                             let total_h = RailTab::ALL.len() as f32 * ph + (RailTab::ALL.len() - 1) as f32 * vd::RAIL_PILL_GAP;
                             let y0 = ((self.ctx.h - total_h) * 0.44).clamp(top_pad, (max_y - total_h).max(top_pad));
                             for (i, tab) in RailTab::ALL.into_iter().enumerate() {
-                                let shift = if st.rail_open == Some(tab) { 10.0 } else { 0.0 };
+                                let shift = if st.rail_open == Some(tab) {
+                                    10.0
+                                } else if style == DesktopShelfStyle::WaterDroplets && st.rail_hover == Some(tab) {
+                                    6.0
+                                } else {
+                                    0.0
+                                };
                                 let ry = y0 + i as f32 * (ph + vd::RAIL_PILL_GAP);
                                 all.push((What::DesktopRailPill(tab), rect(left_pad + shift, ry, pw, ph)));
                             }
                             (left_pad, left_pad + pw + 10.0, y0 + total_h * 0.5, 12.0)
                         }
                         DesktopShelfStyle::Cards => unreachable!(),
+                        _ => {
+                            let (rw, rh) = vd::rail_size(st);
+                            let rx = left_pad;
+                            let ry = ((self.ctx.h - rh) * 0.44).clamp(top_pad, (max_y - rh).max(top_pad));
+                            all.push((What::DesktopRail, rect(rx, ry, rw, rh)));
+                            (rx, rx + rw, ry + rh * 0.5, 12.0)
+                        }
                     };
                     if let Some(tab) = st.rail_open {
                         let (dw_raw, dh) = vd::drawer_size(st, tab, usable_h);
@@ -441,21 +449,28 @@ impl DesktopOverlay {
                 let _ = self.cards_root.Children()?.Remove(&s.glass.root);
             }
         }
-        // Compute invisible hover-bridge rectangle between the left rail and an open drawer so
+        let rail_bounds = self
+            .surfaces
+            .iter()
+            .filter(|(w, _)| matches!(w, What::DesktopRail | What::DesktopRailPill(_)))
+            .map(|(_, s)| s.rect)
+            .reduce(|a, b| rect(a.x.min(b.x), a.y.min(b.y), a.right().max(b.right()) - a.x.min(b.x), a.bottom().max(b.bottom()) - a.y.min(b.y)));
+        // Invisible hover-bridge rectangle between the left rail and an open drawer so
         // diagonal cursor travel from a tab into the drawer never triggers accidental collapse.
         self.rail_bridge = self.surfaces.iter().find(|(w, _)| matches!(w, What::DesktopDrawer(_))).and_then(|(_, ds)| {
-            let rail_bounds = self
-                .surfaces
-                .iter()
-                .filter(|(w, _)| matches!(w, What::DesktopRail | What::DesktopRailPill(_)))
-                .map(|(_, s)| s.rect)
-                .reduce(|a, b| rect(a.x.min(b.x), a.y.min(b.y), a.right().max(b.right()) - a.x.min(b.x), a.bottom().max(b.bottom()) - a.y.min(b.y)))?;
-            let x0 = rail_bounds.right() - 4.0;
+            let rb = rail_bounds?;
+            let x0 = rb.right() - 4.0;
             let x1 = ds.rect.x + 6.0;
-            let y0 = rail_bounds.y.min(ds.rect.y);
-            let y1 = rail_bounds.bottom().max(ds.rect.bottom());
+            let y0 = rb.y.min(ds.rect.y);
+            let y1 = rb.bottom().max(ds.rect.bottom());
             (x1 > x0).then(|| rect(x0, y0, x1 - x0, y1 - y0))
         });
+        // Subtle proximity wake zone around a compact idle sidebar so moving near it smoothly focuses it.
+        self.rail_proximity = if st.cfg.desktop.adaptive_sidebar && !st.rail_focused && st.rail_open.is_none() {
+            rail_bounds.map(|rb| rect((rb.x - 16.0).max(0.0), (rb.y - 14.0).max(0.0), rb.w + 42.0, rb.h + 28.0))
+        } else {
+            None
+        };
         self.mask(st);
         Ok(())
     }
@@ -468,7 +483,7 @@ impl DesktopOverlay {
             }
             match w {
                 What::DesktopRailPill(t) => return Some(*t),
-                What::DesktopRail => return vd::rail_tab_at_y(st, y - s.rect.y),
+                What::DesktopRail => return vd::rail_tab_at(st, x - s.rect.x, y - s.rect.y),
                 _ => {}
             }
         }
@@ -477,7 +492,7 @@ impl DesktopOverlay {
 
     /// Whether `(x, y)` lies anywhere inside the Hover Rail, hover bridge, or open Drawer.
     pub fn in_rail_zone(&self, x: f32, y: f32) -> bool {
-        if self.rail_bridge.is_some_and(|b| b.contains(x, y)) {
+        if self.rail_bridge.is_some_and(|b| b.contains(x, y)) || self.rail_proximity.is_some_and(|p| p.contains(x, y)) {
             return true;
         }
         self.surfaces.iter().any(|(w, s)| matches!(w, What::DesktopRail | What::DesktopRailPill(_) | What::DesktopDrawer(_)) && s.rect.contains(x, y))
@@ -493,8 +508,8 @@ impl DesktopOverlay {
                 (r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, (views::radius(st, w, (s.rect.w, s.rect.h)) * k) as i32)
             })
             .collect();
-        if let Some(b) = self.rail_bridge {
-            let r = px(b, k);
+        for extra in [self.rail_bridge, self.rail_proximity].into_iter().flatten() {
+            let r = px(extra, k);
             v.push((r.x as i32, r.y as i32, r.right() as i32, r.bottom() as i32, 0));
         }
         if v != self.region {

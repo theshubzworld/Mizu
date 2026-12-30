@@ -21,16 +21,38 @@ pub const MAX_SHELF_W: f32 = 1040.0;
 pub const MIN_SHELF_H: f32 = SHELF_HEAD + TILE_H + SHELF_PAD;
 
 pub const RAIL_SPINE_W: f32 = 164.0;
-pub const RAIL_SPINE_H: f32 = 214.0;
-pub const RAIL_RIBBON_W: f32 = 132.0;
-pub const RAIL_RIBBON_H: f32 = 206.0;
-pub const RAIL_PILL_W: f32 = 152.0;
+pub const RAIL_SPINE_H: f32 = 216.0;
+pub const RAIL_RIBBON_W: f32 = 148.0;
+pub const RAIL_RIBBON_H: f32 = 212.0;
+pub const RAIL_COMPACT_W: f32 = 56.0;
+pub const RAIL_EXPANDED_W: f32 = 182.0;
+pub const RAIL_PILL_W: f32 = 154.0;
+pub const RAIL_PILL_COMPACT_W: f32 = 52.0;
+pub const RAIL_PILL_EXPANDED_W: f32 = 168.0;
 pub const RAIL_PILL_H: f32 = 46.0;
 pub const RAIL_PILL_GAP: f32 = 10.0;
 pub const DRAWER_W: f32 = 486.0;
 pub const DRAWER_HEAD: f32 = 46.0;
 pub const DRAWER_CHIPS_H: f32 = 34.0;
 pub const DRAWER_TILE_W: f32 = 92.0;
+
+/// Three-stage auto-adaptive sidebar state: idle `Compact`, proximity `Focused`, active `Expanded`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RailStage {
+    Compact,
+    Focused,
+    Expanded,
+}
+
+pub fn rail_stage(st: &State) -> RailStage {
+    if st.rail_open.is_some() {
+        RailStage::Expanded
+    } else if !st.cfg.desktop.adaptive_sidebar || st.rail_focused || st.rail_preview || st.rail_hover.is_some() {
+        RailStage::Focused
+    } else {
+        RailStage::Compact
+    }
+}
 
 /// Frameless `Clear` mode sits directly over the wallpaper (no card fill), so—just like native
 /// Windows and macOS desktop icons—it uses crisp white typography with a tight dark drop shadow.
@@ -159,27 +181,69 @@ pub fn rail_count(st: &State, t: RailTab) -> usize {
 }
 
 pub fn rail_size(st: &State) -> (f32, f32) {
+    let stage = rail_stage(st);
+    let style = st.cfg.desktop.shelf_style;
+    if style == DesktopShelfStyle::BentoGrid && stage != RailStage::Compact {
+        let s = if stage == RailStage::Expanded { 202.0 } else { 190.0 };
+        return (s, s);
+    }
+    let h = match style {
+        DesktopShelfStyle::Ribbons => RAIL_RIBBON_H,
+        DesktopShelfStyle::HaloRings => 224.0,
+        _ => RAIL_SPINE_H,
+    };
+    let w = match (style, stage) {
+        (DesktopShelfStyle::Docked, RailStage::Compact) => 54.0,
+        (DesktopShelfStyle::Ribbons | DesktopShelfStyle::EdgeNotch, RailStage::Compact) => 52.0,
+        (_, RailStage::Compact) => RAIL_COMPACT_W,
+        (DesktopShelfStyle::Ribbons, RailStage::Focused) => RAIL_RIBBON_W,
+        (DesktopShelfStyle::Docked, RailStage::Focused) => 154.0,
+        (DesktopShelfStyle::OrigamiFold | DesktopShelfStyle::HaloRings, RailStage::Focused) => 172.0,
+        (_, RailStage::Focused) => RAIL_SPINE_W,
+        (DesktopShelfStyle::Ribbons, RailStage::Expanded) => 168.0,
+        (DesktopShelfStyle::Docked, RailStage::Expanded) => 174.0,
+        (DesktopShelfStyle::OrigamiFold | DesktopShelfStyle::HaloRings, RailStage::Expanded) => 190.0,
+        (_, RailStage::Expanded) => RAIL_EXPANDED_W,
+    };
+    (w, h)
+}
+
+pub fn rail_pill_size(st: &State) -> (f32, f32) {
+    let w = match rail_stage(st) {
+        RailStage::Compact => RAIL_PILL_COMPACT_W,
+        RailStage::Focused => RAIL_PILL_W,
+        RailStage::Expanded => RAIL_PILL_EXPANDED_W,
+    };
+    (w, RAIL_PILL_H)
+}
+
+pub fn rail_radius(st: &State, w: f32, h: f32) -> f32 {
+    if rail_stage(st) == RailStage::Compact {
+        return (w / 2.0).min(24.0);
+    }
     match st.cfg.desktop.shelf_style {
-        DesktopShelfStyle::Ribbons => (RAIL_RIBBON_W, RAIL_RIBBON_H),
-        _ => (RAIL_SPINE_W, RAIL_SPINE_H),
+        DesktopShelfStyle::AngleGlow | DesktopShelfStyle::Bracket => 14.0,
+        DesktopShelfStyle::OrigamiFold => 16.0,
+        DesktopShelfStyle::Ribbons => 16.0,
+        DesktopShelfStyle::EdgeNotch | DesktopShelfStyle::HaloRings | DesktopShelfStyle::Docked => 24.0,
+        DesktopShelfStyle::BentoGrid => 22.0,
+        _ if (h - RAIL_RIBBON_H).abs() < 2.0 => 16.0,
+        _ => 20.0,
     }
 }
 
-pub fn rail_pill_size() -> (f32, f32) {
-    (RAIL_PILL_W, RAIL_PILL_H)
-}
-
-pub fn rail_radius(h: f32) -> f32 {
-    if (h - RAIL_RIBBON_H).abs() < 2.0 {
-        16.0
-    } else {
-        20.0
+/// Map a local `(x, y)` coordinate inside `What::DesktopRail` to the hovered `RailTab`.
+pub fn rail_tab_at(st: &State, local_x: f32, local_y: f32) -> Option<RailTab> {
+    let (w, h) = rail_size(st);
+    if st.cfg.desktop.shelf_style == DesktopShelfStyle::BentoGrid && rail_stage(st) != RailStage::Compact {
+        let pad = 10.0;
+        let col = if local_x < w * 0.5 { 0 } else { 1 };
+        let row = if local_y < h * 0.5 { 0 } else { 1 };
+        if local_x >= pad * 0.5 && local_x <= w - pad * 0.5 && local_y >= pad * 0.5 && local_y <= h - pad * 0.5 {
+            return Some(RailTab::ALL[row * 2 + col]);
+        }
+        return None;
     }
-}
-
-/// Map a local Y coordinate inside `What::DesktopRail` to the hovered `RailTab`.
-pub fn rail_tab_at_y(st: &State, local_y: f32) -> Option<RailTab> {
-    let (_, h) = rail_size(st);
     let pad = if st.cfg.desktop.shelf_style == DesktopShelfStyle::Ribbons { 6.0 } else { 10.0 };
     let usable = (h - pad * 2.0).max(1.0);
     let slot = usable / RailTab::ALL.len() as f32;
@@ -243,124 +307,438 @@ pub fn drawer_size(st: &State, tab: RailTab, max_h: f32) -> (f32, f32) {
     (w, h)
 }
 
-/// Draw the unified left-edge Hover Rail for `Glass Spine` (Design 1) and `Edge Ribbons` (Design 2).
-pub fn draw_rail(ui: &mut Ui) {
+/// Draw the left-edge signature decorative chrome for all unified Adaptive Sidebar designs (A–F, H).
+fn draw_rail_chrome(ui: &mut Ui, a: Rect, rad: f32, style: DesktopShelfStyle, stage: RailStage) {
     let (st, c) = (ui.st, ui.c);
-    let di = ink(st, &c);
-    let a = ui.p.area();
-    let ribbons = st.cfg.desktop.shelf_style == DesktopShelfStyle::Ribbons;
-    let pad_y = if ribbons { 6.0 } else { 10.0 };
-    let pad_x = if ribbons { 0.0 } else { 8.0 };
-    let mut col = rect(a.x + pad_x, a.y + pad_y, (a.w - pad_x * 2.0).max(1.0), (a.h - pad_y * 2.0).max(1.0));
-    let row_h = col.h / RailTab::ALL.len() as f32;
+    let compact = stage == RailStage::Compact;
+    let expanded = stage == RailStage::Expanded;
+    let (sw_a, sw_b) = st.cfg.look.gradient.swatch(c.accent);
+    let glow_a = c.accent;
+    let glow_b = if sw_b == sw_a { rgb(0xa78bfa) } else { sw_b };
+    let boost = if expanded { 1.0 } else if compact { 0.72 } else { 0.88 };
 
     if is_clear(st) {
-        ui.p.fill(a.inset(1.0, 1.0), rail_radius(a.h), Color::BLACK.alpha(0.32));
-        ui.p.stroke(a.inset(1.0, 1.0), rail_radius(a.h), 0.9, Color::WHITE.alpha(0.22));
+        ui.p.fill(a.inset(1.0, 1.0), rad, Color::BLACK.alpha(0.36));
+        ui.p.stroke(a.inset(1.0, 1.0), rad, 0.9, Color::WHITE.alpha(0.24));
     }
+
+    match style {
+        DesktopShelfStyle::LiquidWave => {
+            // A. Liquid Wave — glowing sinusoidal fluid wave along the left edge + soft liquid sheen.
+            ui.p.clip(a);
+            ui.p.radial_glow(a.x + 12.0, a.y + a.h * 0.28, 42.0, a.h * 0.46, glow_a.alpha(0.34 * boost));
+            ui.p.radial_glow(a.x + 14.0, a.y + a.h * 0.74, 40.0, a.h * 0.44, glow_b.alpha(0.30 * boost));
+            let x_base = a.x + 6.5;
+            let amp = if compact { 3.6 } else { 6.2 };
+            let y0 = a.y + 14.0;
+            let y1 = a.bottom() - 14.0;
+            let ym = (y0 + y1) * 0.5;
+            let q1 = (y0 + ym) * 0.5;
+            let q3 = (ym + y1) * 0.5;
+            ui.p.quad((x_base, y0), (x_base + amp * 1.45, q1), (x_base, ym), 8.0, glow_a.alpha(0.30 * boost));
+            ui.p.quad((x_base, ym), (x_base - amp * 0.85, q3), (x_base + 1.5, y1), 8.0, glow_b.alpha(0.28 * boost));
+            ui.p.quad((x_base, y0), (x_base + amp * 1.45, q1), (x_base, ym), 3.0, glow_a.alpha(0.92 * boost));
+            ui.p.quad((x_base, ym), (x_base - amp * 0.85, q3), (x_base + 1.5, y1), 3.0, glow_b.alpha(0.88 * boost));
+            ui.p.quad((x_base - 0.6, y0 + 2.0), (x_base + amp * 1.15, q1), (x_base - 0.4, ym), 1.2, Color::WHITE.alpha(0.72 * boost));
+            ui.p.unclip();
+        }
+        DesktopShelfStyle::AuroraGlass => {
+            // B. Aurora Glass — seamless horizontal aurora gradient wash fading smoothly across the panel.
+            ui.p.clip(a);
+            ui.p.fill_gradient(a, rad, &[(0.0, glow_a.alpha(0.34 * boost)), (0.42, glow_b.alpha(0.16 * boost)), (1.0, glow_b.alpha(0.0))], true);
+            ui.p.radial_glow(a.x + 14.0, a.y + 24.0, 56.0, 74.0, glow_a.alpha(0.30 * boost));
+            ui.p.radial_glow(a.x + 16.0, a.bottom() - 26.0, 56.0, 74.0, glow_b.alpha(0.26 * boost));
+            ui.p.unclip();
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.2, glow_a.alpha(0.45 * boost));
+        }
+        DesktopShelfStyle::AngleGlow => {
+            // C. Angle Glow — crisp luminous angled corner bevels and electric perimeter highlight.
+            let ins = a.inset(1.5, 1.5);
+            ui.p.stroke(ins, rad, 1.4, glow_a.alpha(0.58 * boost));
+            let bevel = if compact { 10.0 } else { 18.0 };
+            ui.p.line(ins.x + 2.0, ins.y + bevel, ins.x + bevel, ins.y + 2.0, 2.2, Color::WHITE.alpha(0.75 * boost));
+            ui.p.line(ins.right() - bevel, ins.y + 2.0, ins.right() - 2.0, ins.y + bevel, 1.6, glow_b.alpha(0.72 * boost));
+            ui.p.line(ins.x + 2.0, ins.bottom() - bevel, ins.x + bevel, ins.bottom() - 2.0, 1.8, glow_b.alpha(0.68 * boost));
+            ui.p.line(ins.x + 2.5, ins.y + bevel, ins.x + 2.5, ins.bottom() - bevel, 2.2, glow_a.alpha(0.78 * boost));
+        }
+        DesktopShelfStyle::Bracket => {
+            // D. Bracket Glass — architectural luminous C-bracket hugging top-left, spine, and bottom-left.
+            let ins = a.inset(2.0, 2.0);
+            let arm = if compact { 16.0 } else { 38.0 };
+            let col = glow_a.alpha(0.86 * boost);
+            ui.p.stroke(ins, rad, 0.9, glow_a.alpha(0.24 * boost));
+            ui.p.line(ins.x + 3.0, ins.y + 10.0, ins.x + 3.0, ins.bottom() - 10.0, 2.6, col);
+            ui.p.line(ins.x + 3.0, ins.y + 10.0, ins.x + 3.0 + arm, ins.y + 2.0, 2.2, col);
+            ui.p.line(ins.x + 3.0, ins.bottom() - 10.0, ins.x + 3.0 + arm, ins.bottom() - 2.0, 2.2, glow_b.alpha(0.76 * boost));
+            ui.p.radial_glow(ins.x + 8.0, ins.cy(), 26.0, ins.h * 0.44, glow_a.alpha(0.18 * boost));
+        }
+        DesktopShelfStyle::Ribbons => {
+            // E. Ribbon Flow — intertwining translucent layered silk wave ribbons along the left spine.
+            ui.p.clip(a);
+            let x0 = a.x + 5.5;
+            let y0 = a.y + 12.0;
+            let y1 = a.bottom() - 12.0;
+            let ym = (y0 + y1) * 0.5;
+            let q1 = (y0 + ym) * 0.5;
+            let q3 = (ym + y1) * 0.5;
+            ui.p.quad((x0, y0), (x0 + 7.5, q1), (x0 + 1.0, ym), 4.6, glow_a.alpha(0.36 * boost));
+            ui.p.quad((x0 + 1.0, ym), (x0 - 4.0, q3), (x0 + 2.0, y1), 4.6, glow_b.alpha(0.34 * boost));
+            ui.p.quad((x0 + 3.0, y0 + 6.0), (x0 - 2.5, q1), (x0 + 4.5, ym), 2.4, glow_b.alpha(0.80 * boost));
+            ui.p.quad((x0 + 4.5, ym), (x0 + 9.0, q3), (x0 + 2.0, y1 - 4.0), 2.4, glow_a.alpha(0.82 * boost));
+            ui.p.unclip();
+        }
+        DesktopShelfStyle::Spine => {
+            // F. Vertical Accent — crisp full-height glowing accent spine bar along the far left.
+            let bar = rect(a.x + 4.5, a.y + 14.0, 3.5, (a.h - 28.0).max(20.0));
+            ui.p.radial_glow(bar.cx() + 2.0, bar.cy(), 18.0, bar.h * 0.48, glow_a.alpha(0.24 * boost));
+            ui.p.fill_gradient(bar, 1.75, &[(0.0, glow_a.alpha(0.92 * boost)), (1.0, glow_b.alpha(0.86 * boost))], false);
+        }
+        DesktopShelfStyle::Docked => {
+            // H. Glass Docked — sleek frosted inner icon dock capsule on the left holding circular medallions.
+            let dock_w = if compact { a.w - 10.0 } else { 42.0 };
+            let dock = rect(a.x + 5.0, a.y + 6.0, dock_w, (a.h - 12.0).max(24.0));
+            let dark_surf = c.dark || is_clear(st);
+            let dock_bg = if dark_surf { Color::WHITE.alpha(0.11) } else { Color::WHITE.alpha(0.62) };
+            ui.p.fill(dock, (dock_w / 2.0).min(20.0), dock_bg);
+            ui.p.stroke(dock, (dock_w / 2.0).min(20.0), 1.0, Color::WHITE.alpha(if dark_surf { 0.18 } else { 0.72 }));
+        }
+        DesktopShelfStyle::OrigamiFold => {
+            // J. Origami Fold — faceted sky → violet → coral folded edge matching Mizu's Wave Wing mark.
+            let fw = if compact { 7.0 } else { 12.0 };
+            let strip = rect(a.x + 3.0, a.y + 10.0, fw, (a.h - 20.0).max(20.0));
+            ui.p.fill_gradient(strip, 5.0, &[(0.0, rgb(0x0ea5e9).alpha(0.92 * boost)), (0.50, rgb(0x7c3aed).alpha(0.90 * boost)), (1.0, rgb(0xf43f5e).alpha(0.92 * boost))], false);
+            // Crisp origami facet bevel lines cutting inward like folded glass wings.
+            let mid_y = strip.cy();
+            ui.p.line(strip.right() - 0.5, strip.y + 10.0, strip.x + fw * 0.44, mid_y, 1.5, Color::WHITE.alpha(0.76 * boost));
+            ui.p.line(strip.x + fw * 0.44, mid_y, strip.right() - 0.5, strip.bottom() - 10.0, 1.5, Color::WHITE.alpha(0.72 * boost));
+            ui.p.radial_glow(strip.right() + 5.0, mid_y, 26.0, strip.h * 0.45, rgb(0x818cf8).alpha(0.22 * boost));
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.0, Color::WHITE.alpha(if c.dark { 0.22 } else { 0.65 }));
+        }
+        DesktopShelfStyle::KoiGlow => {
+            // K. Koi Glow — dual sky-blue & coral atmospheric mist glowing softly across frosted glass.
+            ui.p.clip(a);
+            ui.p.radial_glow(a.x + 18.0, a.y + a.h * 0.24, a.w * 0.58, a.h * 0.44, rgb(0x38bdf8).alpha(0.38 * boost));
+            ui.p.radial_glow(a.x + 18.0, a.y + a.h * 0.76, a.w * 0.58, a.h * 0.44, rgb(0xfb7185).alpha(0.36 * boost));
+            ui.p.unclip();
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.1, Color::WHITE.alpha(if c.dark { 0.22 } else { 0.72 }));
+        }
+        DesktopShelfStyle::BentoGrid => {
+            // L. Bento Grid — subtle soft glass frame around the 2×2 frosted tiles.
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.1, Color::WHITE.alpha(if c.dark { 0.18 } else { 0.75 }));
+        }
+        DesktopShelfStyle::EdgeNotch => {
+            // M. Edge Notch — flush left-edge petal tab with crisp 4px gradient spine and soft edge wash.
+            ui.p.fill_gradient(a.inset(1.0, 1.0), rad, &[(0.0, glow_a.alpha(0.20 * boost)), (0.35, glow_a.alpha(0.05 * boost)), (1.0, glow_a.alpha(0.0))], true);
+            let bar = rect(a.x + 2.5, a.y + 20.0, 3.8, (a.h - 40.0).max(20.0));
+            ui.p.fill_gradient(bar, 1.9, &[(0.0, rgb(0x0ea5e9).alpha(0.95 * boost)), (1.0, glow_b.alpha(0.90 * boost))], false);
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.0, Color::WHITE.alpha(if c.dark || is_clear(st) { 0.22 } else { 0.65 }));
+        }
+        DesktopShelfStyle::HaloRings => {
+            // N. Halo Rings — airy translucent glass shell with soft inner sheen.
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.1, Color::WHITE.alpha(if c.dark { 0.20 } else { 0.76 }));
+        }
+        DesktopShelfStyle::PaperLantern => {
+            // O. Paper Lantern — warm Ghibli cream glass wash with terracotta-gold rim and lantern glow.
+            ui.p.clip(a);
+            let wash = if c.dark { rgb(0x3a2614).alpha(0.55) } else { rgb(0xfff7e6).alpha(0.68) };
+            ui.p.fill(a.inset(1.0, 1.0), rad, wash);
+            ui.p.radial_glow(a.cx(), a.y + 24.0, a.w * 0.65, a.h * 0.48, rgb(0xfb923c).alpha(if c.dark { 0.22 } else { 0.16 } * boost));
+            ui.p.unclip();
+            ui.p.stroke(a.inset(1.2, 1.2), rad, 1.4, rgb(0xea580c).alpha(if c.dark { 0.55 } else { 0.42 } * boost));
+        }
+        DesktopShelfStyle::NeonBlade => {
+            // P. Neon Blade — dark obsidian glass card with glowing vertical cyan→violet→coral light-bar.
+            ui.p.clip(a);
+            ui.p.fill_gradient(a, rad, &[(0.0, rgb(0x101422).alpha(0.90)), (1.0, rgb(0x1a1e34).alpha(0.86))], true);
+            let blade = rect(a.x + 5.5, a.y + 16.0, 3.8, (a.h - 32.0).max(20.0));
+            ui.p.radial_glow(blade.cx() + 3.0, blade.cy(), 24.0, blade.h * 0.56, rgb(0x38bdf8).alpha(0.38 * boost));
+            ui.p.fill_gradient(blade, 1.9, &[(0.0, rgb(0x38bdf8)), (0.5, rgb(0xa855f7)), (1.0, rgb(0xfb7185))], false);
+            ui.p.unclip();
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 1.2, rgb(0x93c5fd).alpha(0.30 * boost));
+        }
+        DesktopShelfStyle::Pills | DesktopShelfStyle::WaterDroplets | DesktopShelfStyle::Cards => {}
+    }
+}
+
+/// Draw the unified left-edge Adaptive Sidebar across all styles (Series I `A–F, H` + Series II `J–P`).
+pub fn draw_rail(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let style = st.cfg.desktop.shelf_style;
+    let stage = rail_stage(st);
+    let compact = stage == RailStage::Compact;
+    let expanded = stage == RailStage::Expanded;
+    let neon = style == DesktopShelfStyle::NeonBlade;
+    let lantern = style == DesktopShelfStyle::PaperLantern;
+    let dark_surf = c.dark || is_clear(st);
+    let di = if neon {
+        DeskInk { text: rgb(0xf1f5f9), dim: rgb(0xcbd5e1), faint: rgb(0x94a3b8), track: Color::WHITE.alpha(0.14), shadow: None }
+    } else if lantern {
+        if c.dark {
+            DeskInk { text: rgb(0xfef3c7), dim: rgb(0xfde68a), faint: rgb(0xd97706), track: Color::WHITE.alpha(0.14), shadow: None }
+        } else {
+            DeskInk { text: rgb(0x2b1d12), dim: rgb(0x5c4330), faint: rgb(0x8a6a50), track: Color::BLACK.alpha(0.08), shadow: None }
+        }
+    } else {
+        ink(st, &c)
+    };
+    let a = ui.p.area();
+    let ribbons = style == DesktopShelfStyle::Ribbons;
+    let docked = style == DesktopShelfStyle::Docked;
+    let halo = style == DesktopShelfStyle::HaloRings;
+    let rad = rail_radius(st, a.w, a.h);
+
+    draw_rail_chrome(ui, a, rad, style, stage);
+
+    // L. Bento Grid — 2×2 frosted glass tiles when Focused or Expanded!
+    if style == DesktopShelfStyle::BentoGrid && !compact {
+        let inner = a.inset(10.0, 10.0);
+        let gap = 8.0;
+        let tw = (inner.w - gap) * 0.5;
+        let th = (inner.h - gap) * 0.5;
+        for (i, tab) in RailTab::ALL.into_iter().enumerate() {
+            let col = (i % 2) as f32;
+            let row = (i / 2) as f32;
+            let tile = rect(inner.x + col * (tw + gap), inner.y + row * (th + gap), tw, th);
+            let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
+            let pending = st.rail_hover == Some(tab);
+            let lit = active || pending;
+            let dot = rail_dot(tab, &c);
+            let title = rail_title(tab);
+            let count = rail_count(st, tab);
+
+            let tile_bg = if lit {
+                dot.alpha(if dark_surf { 0.28 } else { 0.16 })
+            } else if dark_surf {
+                Color::WHITE.alpha(0.11)
+            } else {
+                Color::WHITE.alpha(0.72)
+            };
+            ui.p.fill(tile, 15.0, tile_bg);
+            ui.p.stroke(tile, 15.0, if lit { 1.4 } else { 1.0 }, if lit { dot.alpha(0.82) } else { Color::WHITE.alpha(if dark_surf { 0.20 } else { 0.85 }) });
+            ui.p.circle(tile.right() - 10.0, tile.y + 10.0, if active { 3.5 } else { 2.8 }, dot);
+            if expanded && count > 0 {
+                let cs = count.to_string();
+                d_text(ui, &cs, rect(tile.x + 8.0, tile.y + 4.0, 26.0, 14.0), 10.0, 600, if lit { dot } else { di.faint }, di.shadow);
+            }
+            ui.p.icon(rail_glyph(tab), rect(tile.cx() - 13.0, tile.cy() - 20.0, 26.0, 26.0), 17.5, if lit { dot } else { di.text });
+            d_center(ui, title, rect(tile.x + 4.0, tile.cy() + 9.0, tile.w - 8.0, 18.0), 12.0, if lit { 700 } else { 600 }, di.text, di.shadow);
+
+            let s = ui.spot(tile, title, 15.0, Act::RailSelect(tab));
+            s.alt = Act::Open(What::Menu(Menu::DesktopCard));
+            s.role = Role::Toggle(active);
+        }
+        return;
+    }
+
+    let pad_y = if ribbons { 6.0 } else { 10.0 };
+    let pad_l = match style {
+        DesktopShelfStyle::Docked => 5.0,
+        DesktopShelfStyle::OrigamiFold if !compact => 18.0,
+        DesktopShelfStyle::NeonBlade if !compact => 15.0,
+        DesktopShelfStyle::Ribbons | DesktopShelfStyle::EdgeNotch if !compact => 11.0,
+        DesktopShelfStyle::LiquidWave | DesktopShelfStyle::Spine if !compact => 12.0,
+        _ if compact => 6.0,
+        _ => 10.0,
+    };
+    let pad_r = if compact { 6.0 } else if ribbons { 6.0 } else { 9.0 };
+    let mut col = rect(a.x + pad_l, a.y + pad_y, (a.w - pad_l - pad_r).max(1.0), (a.h - pad_y * 2.0).max(1.0));
+    let row_h = col.h / RailTab::ALL.len() as f32;
 
     for tab in RailTab::ALL {
         let slot = col.cut_top(row_h);
-        let active = st.rail_open == Some(tab);
+        let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
         let pending = st.rail_hover == Some(tab);
         let lit = active || pending;
         let dot = rail_dot(tab, &c);
         let title = rail_title(tab);
         let count = rail_count(st, tab);
 
-        let pill = if ribbons {
-            let right_inset = if lit { 4.0 } else { 11.0 };
+        let pill = if compact {
+            slot.center((slot.w).min(42.0), (slot.h - 6.0).min(40.0))
+        } else if ribbons {
+            let right_inset = if lit { 0.0 } else { 8.0 };
             rect(slot.x, slot.y + 3.0, (slot.w - right_inset).max(20.0), (slot.h - 6.0).max(24.0))
         } else {
             slot.inset(0.0, 3.0)
         };
-        let rad = if ribbons { 12.0 } else { 13.0 };
+        let pill_rad = if compact { (pill.h / 2.0).min(16.0) } else if style == DesktopShelfStyle::AngleGlow { 10.0 } else { 13.0 };
 
         if lit {
-            let bg = if c.dark { Color::WHITE.alpha(if active { 0.16 } else { 0.10 }) } else { Color::WHITE.alpha(if active { 0.82 } else { 0.56 }) };
-            ui.p.fill(pill, rad, bg);
-            ui.p.stroke(pill, rad, 1.1, dot.alpha(if active { 0.58 } else { 0.28 }));
-            if !ribbons {
-                // Signature glowing vertical accent bar on the left side of the active spine pill.
-                let bar = rect(pill.x + 4.0, pill.cy() - 10.0, 3.5, 20.0);
-                ui.p.fill(bar, 1.75, dot);
+            let bg = if neon {
+                dot.alpha(if active { 0.24 } else { 0.14 })
+            } else if lantern {
+                rgb(0xf97316).alpha(if active { 0.22 } else { 0.12 })
+            } else if dark_surf {
+                Color::WHITE.alpha(if active { 0.20 } else { 0.12 })
+            } else {
+                Color::WHITE.alpha(if active { 0.84 } else { 0.58 })
+            };
+            ui.p.fill(pill, pill_rad, bg);
+            ui.p.stroke(pill, pill_rad, 1.1, dot.alpha(if active { 0.65 } else { 0.34 }));
+            if matches!(style, DesktopShelfStyle::Spine | DesktopShelfStyle::LiquidWave | DesktopShelfStyle::Bracket) && !compact {
+                let bar = rect(pill.x + 3.5, pill.cy() - 9.0, 3.2, 18.0);
+                ui.p.fill(bar, 1.6, dot);
             }
-        } else if ribbons {
-            ui.p.fill(pill, rad, c.card.alpha(if c.dark { 0.55 } else { 0.45 }));
+        } else if ribbons && !compact {
+            ui.p.fill(pill, pill_rad, if dark_surf { Color::WHITE.alpha(0.08) } else { c.card.alpha(0.40) });
         }
 
-        let s = ui.spot(pill, title, rad, Act::RailSelect(tab));
+        let s = ui.spot(pill, title, pill_rad, Act::RailSelect(tab));
         s.alt = Act::Open(What::Menu(Menu::DesktopCard));
         s.role = Role::Toggle(active);
 
-        let mut inner = pill.inset(if ribbons { 10.0 } else { 12.0 }, 0.0);
-        if !ribbons {
-            if lit {
-                inner.cut_left(2.0);
+        if compact {
+            // Stage 1 (Compact): Pure icons + subtle status dot — zero text overflow!
+            if docked || halo {
+                let disc = pill.center(32.0, 32.0);
+                ui.p.fill(disc, 16.0, if lit { dot.alpha(0.24) } else if dark_surf { Color::WHITE.alpha(0.12) } else { c.card.alpha(0.78) });
+                if halo {
+                    ui.p.ring(disc.cx(), disc.cy(), 15.0, 2.0, 1.0, dot, dot);
+                }
             }
-            let ic = inner.cut_left(18.0);
-            ui.p.icon(rail_glyph(tab), ic, 14.5, if lit { dot } else { di.dim });
+            ui.p.icon(rail_glyph(tab), pill.center(22.0, 22.0), 15.0, if lit { dot } else { di.dim });
+            if !halo {
+                ui.p.circle(pill.right() - 7.0, pill.bottom() - 7.0, 2.4, dot.alpha(if lit { 0.95 } else { 0.65 }));
+            }
+        } else if docked {
+            // H. Glass Docked in Focused/Expanded: circular icon medallion inside the left dock + crisp label to the right.
+            let mut inner = pill;
+            let disc_slot = inner.cut_left(42.0);
+            let disc = disc_slot.center(32.0, 32.0);
+            ui.p.fill(disc, 16.0, if lit { dot.alpha(0.24) } else if dark_surf { Color::WHITE.alpha(0.12) } else { c.card.alpha(0.80) });
+            if lit {
+                ui.p.stroke(disc, 16.0, 1.1, dot.alpha(0.65));
+            }
+            ui.p.icon(rail_glyph(tab), disc, 14.5, if lit { dot } else { di.dim });
             inner.cut_left(8.0);
-            if count > 0 {
+            if expanded {
+                let dr = inner.cut_right(14.0);
+                if active {
+                    ui.p.circle(dr.cx(), dr.cy(), 5.5, dot.alpha(0.25));
+                }
+                ui.p.circle(dr.cx(), dr.cy(), 3.2, dot);
+            }
+            d_text(ui, title, inner, 13.0, if lit { 600 } else { 500 }, di.text, di.shadow);
+        } else if halo {
+            // N. Halo Rings: glowing color-coded circular ring around each tab icon!
+            let mut inner = pill.inset(6.0, 0.0);
+            let disc_slot = inner.cut_left(34.0);
+            let disc = disc_slot.center(30.0, 30.0);
+            ui.p.radial_glow(disc.cx(), disc.cy(), 19.0, 19.0, dot.alpha(if lit { 0.34 } else { 0.16 }));
+            ui.p.fill(disc, 15.0, if dark_surf { rgb(0x161926).alpha(0.88) } else { Color::WHITE.alpha(0.92) });
+            ui.p.ring(disc.cx(), disc.cy(), 14.5, if lit { 2.4 } else { 1.9 }, 1.0, dot, dot);
+            ui.p.icon(rail_glyph(tab), disc, 13.5, if lit { dot } else { di.text });
+            inner.cut_left(9.0);
+            if expanded && count > 0 {
                 let cs = count.to_string();
-                let cw = (ui.p.measure(&cs, 11.0, 600) + 12.0).max(22.0);
-                let br = inner.cut_right(cw).center(cw, 20.0);
-                ui.p.fill(br, 10.0, if lit { dot.alpha(0.20) } else { di.track });
-                d_center(ui, &cs, br, 11.0, 600, if lit { dot } else { di.faint }, di.shadow);
+                let cw = (ui.p.measure(&cs, 10.5, 600) + 10.0).max(20.0);
+                let br = inner.cut_right(cw).center(cw, 18.0);
+                ui.p.fill(br, 9.0, if lit { dot.alpha(0.20) } else { di.track });
+                d_center(ui, &cs, br, 10.5, 600, if lit { dot } else { di.faint }, di.shadow);
                 inner.cut_right(4.0);
             }
             d_text(ui, title, inner, 13.0, if lit { 600 } else { 500 }, di.text, di.shadow);
         } else {
-            // Flush edge ribbon layout: icon + label + luminous right dot.
-            let ic = inner.cut_left(17.0);
-            ui.p.icon(rail_glyph(tab), ic, 13.5, if lit { dot } else { di.dim });
-            inner.cut_left(7.0);
-            let dr = inner.cut_right(12.0);
-            if active {
-                ui.p.circle(dr.cx(), dr.cy(), 5.5, dot.alpha(0.26));
+            // Focused / Expanded unified styles (A–F, J, K, M, O, P).
+            let mut inner = pill.inset(10.0, 0.0);
+            if lit && matches!(style, DesktopShelfStyle::Spine | DesktopShelfStyle::LiquidWave | DesktopShelfStyle::Bracket) {
+                inner.cut_left(3.0);
             }
-            ui.p.circle(dr.cx(), dr.cy(), 3.2, if lit { dot } else { dot.alpha(0.70) });
-            d_text(ui, title, inner, 12.5, if lit { 600 } else { 500 }, di.text, di.shadow);
+            let ic = inner.cut_left(18.0);
+            ui.p.icon(rail_glyph(tab), ic, 14.5, if lit { dot } else { di.dim });
+            inner.cut_left(8.0);
+            if expanded {
+                // Stage 3 (Expanded): colored status dot + count pill!
+                let dr = inner.cut_right(12.0);
+                if active {
+                    ui.p.circle(dr.cx(), dr.cy(), 5.6, dot.alpha(0.26));
+                }
+                ui.p.circle(dr.cx(), dr.cy(), 3.2, dot);
+                if count > 0 {
+                    inner.cut_right(4.0);
+                    let cs = count.to_string();
+                    let cw = (ui.p.measure(&cs, 10.5, 600) + 10.0).max(20.0);
+                    let br = inner.cut_right(cw).center(cw, 18.0);
+                    ui.p.fill(br, 9.0, if lit { dot.alpha(0.20) } else { di.track });
+                    d_center(ui, &cs, br, 10.5, 600, if lit { dot } else { di.faint }, di.shadow);
+                    inner.cut_right(4.0);
+                }
+            } else if ribbons || neon || matches!(style, DesktopShelfStyle::OrigamiFold | DesktopShelfStyle::KoiGlow | DesktopShelfStyle::EdgeNotch | DesktopShelfStyle::PaperLantern) {
+                let dr = inner.cut_right(12.0);
+                ui.p.circle(dr.cx(), dr.cy(), 3.0, dot.alpha(if lit { 0.95 } else { 0.68 }));
+            }
+            d_text(ui, title, inner, 13.0, if lit { 600 } else { 500 }, di.text, di.shadow);
         }
     }
 }
 
-/// Draw an individual sculpted floating Island Pill (Design 3 — `DesktopShelfStyle::Pills`).
+/// Draw an individual sculpted Floating Pill (`Pills` — G. Floating Pills, or `WaterDroplets` — I. Water Droplets).
 pub fn draw_rail_pill(ui: &mut Ui, tab: RailTab) {
     let (st, c) = (ui.st, ui.c);
     let di = ink(st, &c);
     let a = ui.p.area();
     let rad = (a.h / 2.0).min(24.0);
-    let active = st.rail_open == Some(tab);
+    let stage = rail_stage(st);
+    let compact = stage == RailStage::Compact;
+    let expanded = stage == RailStage::Expanded;
+    let droplet = st.cfg.desktop.shelf_style == DesktopShelfStyle::WaterDroplets;
+    let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
     let pending = st.rail_hover == Some(tab);
     let lit = active || pending;
     let dot = rail_dot(tab, &c);
     let title = rail_title(tab);
+    let (sw_a, sw_b) = st.cfg.look.gradient.swatch(c.accent);
+    let drop_b = if sw_b == sw_a { rgb(0x818cf8) } else { sw_b };
 
-    if is_clear(st) {
-        ui.p.fill(a.inset(1.0, 1.0), rad, Color::BLACK.alpha(0.36));
-    }
-    if lit {
-        ui.p.fill(a.inset(1.0, 1.0), rad, dot.alpha(if c.dark { 0.16 } else { 0.12 }));
-        ui.p.stroke(a.inset(1.2, 1.2), rad, if active { 1.8 } else { 1.2 }, dot.alpha(if active { 0.88 } else { 0.45 }));
-    } else if is_clear(st) {
-        ui.p.stroke(a.inset(1.0, 1.0), rad, 0.9, Color::WHITE.alpha(0.22));
+    let dark_surf = c.dark || is_clear(st);
+    if droplet {
+        // I. Water Droplets — glossy liquid gradient pill on active/hover, soft aqua glass droplet at rest.
+        if active {
+            ui.p.fill_gradient(a.inset(1.0, 1.0), rad, &[(0.0, rgb(0x38bdf8)), (1.0, drop_b)], true);
+            ui.p.stroke(a.inset(1.2, 1.2), rad, 1.3, Color::WHITE.alpha(0.75));
+        } else {
+            let idle_a = if dark_surf { Color::BLACK.alpha(0.42) } else { Color::WHITE.alpha(0.78) };
+            let idle_b = if dark_surf { rgb(0x38bdf8).alpha(0.24) } else { rgb(0xbae6fd).alpha(0.58) };
+            ui.p.fill_gradient(a.inset(1.0, 1.0), rad, &[(0.0, idle_a), (1.0, idle_b)], true);
+            ui.p.stroke(a.inset(1.0, 1.0), rad, if pending { 1.4 } else { 1.1 }, if pending { dot.alpha(0.78) } else { Color::WHITE.alpha(if dark_surf { 0.25 } else { 0.88 }) });
+        }
+        // Subtle specular water droplet highlight along the top curve.
+        ui.p.line(a.x + 14.0, a.y + 4.5, a.right() - 16.0, a.y + 4.5, 1.2, Color::WHITE.alpha(if active { 0.45 } else { 0.35 }));
+    } else {
+        if is_clear(st) {
+            ui.p.fill(a.inset(1.0, 1.0), rad, Color::BLACK.alpha(0.36));
+        }
+        if lit {
+            ui.p.fill(a.inset(1.0, 1.0), rad, dot.alpha(if c.dark { 0.16 } else { 0.12 }));
+            ui.p.stroke(a.inset(1.2, 1.2), rad, if active { 1.8 } else { 1.2 }, dot.alpha(if active { 0.88 } else { 0.45 }));
+        } else if is_clear(st) {
+            ui.p.stroke(a.inset(1.0, 1.0), rad, 0.9, Color::WHITE.alpha(0.22));
+        }
     }
 
     let s = ui.spot(a.inset(2.0, 2.0), title, rad, Act::RailSelect(tab));
     s.alt = Act::Open(What::Menu(Menu::DesktopCard));
     s.role = Role::Toggle(active);
 
-    let mut inner = a.inset(15.0, 0.0);
-    let ic = inner.cut_left(20.0);
-    ui.p.icon(rail_glyph(tab), ic, 15.5, if lit { dot } else { di.dim });
-    inner.cut_left(9.0);
-    let dr = inner.cut_right(14.0);
-    if active {
-        ui.p.circle(dr.cx(), dr.cy(), 6.8, dot.alpha(0.26));
+    let fg = if droplet && active { Color::WHITE } else { di.text };
+    let ic_col = if droplet && active { Color::WHITE } else if lit { dot } else { di.dim };
+    let dot_col = if droplet && active { Color::WHITE } else if lit || expanded { dot } else { dot.alpha(0.72) };
+
+    if compact {
+        ui.p.icon(rail_glyph(tab), a.center(22.0, 22.0), 16.0, ic_col);
+        ui.p.circle(a.right() - 10.0, a.bottom() - 10.0, 2.6, dot_col);
+    } else {
+        let mut inner = a.inset(15.0, 0.0);
+        let ic = inner.cut_left(20.0);
+        ui.p.icon(rail_glyph(tab), ic, 15.5, ic_col);
+        inner.cut_left(9.0);
+        let dr = inner.cut_right(14.0);
+        if active || expanded {
+            ui.p.circle(dr.cx(), dr.cy(), 6.5, dot_col.alpha(if active { 0.28 } else { 0.16 }));
+        }
+        ui.p.circle(dr.cx(), dr.cy(), 3.5, dot_col);
+        d_text(ui, title, inner, 13.5, if lit { 600 } else { 500 }, fg, if droplet && active { None } else { di.shadow });
     }
-    ui.p.circle(dr.cx(), dr.cy(), 3.6, if lit { dot } else { dot.alpha(0.75) });
-    d_text(ui, title, inner, 13.5, if lit { 600 } else { 500 }, di.text, di.shadow);
 }
 
 /// Draw the blooming Hover Rail Drawer header + category filter chips + scrollable body declaration.
@@ -490,7 +868,7 @@ pub fn body_drawer(ui: &mut Ui, tab: RailTab) {
                 if !ui.p.sees(q) {
                     continue;
                 }
-                ui.p.fill(q, 12.0, c.card.alpha(if c.dark { 0.65 } else { 0.55 }));
+                ui.p.fill(q, 12.0, if c.dark || is_clear(st) { Color::WHITE.alpha(0.12) } else { c.card.alpha(0.55) });
                 let mut inner = q.inset(10.0, 0.0);
                 let ic = inner.cut_left(24.0).center(24.0, 24.0);
                 let key = format!("desk:recent:{path}");

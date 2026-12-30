@@ -31,8 +31,26 @@ choice!(
     DesktopGlass { Auto, Liquid, Frosted, Clear, Solid }
 );
 choice!(
-    /// Visual layout style for desktop shelves: left-side hover rail (`Spine`, `Ribbons`, `Pills`) or classic draggable `Cards`.
-    DesktopShelfStyle { Spine, Ribbons, Pills, Cards }
+    /// Visual layout style for desktop shelves: 16 adaptive left-side sidebar designs (A–P) or classic draggable `Cards`.
+    DesktopShelfStyle {
+        Spine,
+        LiquidWave,
+        AuroraGlass,
+        AngleGlow,
+        Bracket,
+        Ribbons,
+        Pills,
+        Docked,
+        WaterDroplets,
+        OrigamiFold,
+        KoiGlow,
+        BentoGrid,
+        EdgeNotch,
+        HaloRings,
+        PaperLantern,
+        NeonBlade,
+        Cards
+    }
 );
 choice!(
     /// Code-driven animated living wallpaper mounted behind desktop shelves and widgets.
@@ -1139,6 +1157,7 @@ pub struct DesktopBox {
 pub struct DesktopCfg {
     pub shelves: bool,
     pub shelf_style: DesktopShelfStyle,
+    pub adaptive_sidebar: bool,
     pub wall_kind: LivingWall,
     pub wall_color: WallColorMode,
     pub wall_speed: f32,
@@ -1167,6 +1186,7 @@ impl Default for DesktopCfg {
         Self {
             shelves: true,
             shelf_style: DesktopShelfStyle::Spine,
+            adaptive_sidebar: true,
             wall_kind: LivingWall::Auto,
             wall_color: WallColorMode::Theme,
             wall_speed: 0.65,

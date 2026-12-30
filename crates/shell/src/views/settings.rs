@@ -376,6 +376,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
         Page::Desktop => &[
             "desktop.shelves",
             "desktop.shelf_style",
+            "desktop.adaptive_sidebar",
             "desktop.wall_kind",
             "desktop.wall_color",
             "desktop.wall_speed",
@@ -1464,16 +1465,17 @@ fn desktop(l: &mut List) {
     l.section(tr("Desktop"));
     l.toggle(tr("Glass shelves"), tr("Replaces desktop icons with collapsible glass shelves"), cfg.desktop.shelves, |c| c.desktop.shelves ^= true);
     if cfg.desktop.shelves {
-        l.pick(
-            tr("Shelf layout"),
-            tr("Hover left rail opens smoothly and auto-collapses when you move away"),
-            picks!(cfg.desktop.shelf_style, desktop.shelf_style;
-                tr("Glass spine") => DesktopShelfStyle::Spine,
-                tr("Edge ribbons") => DesktopShelfStyle::Ribbons,
-                tr("Island pills") => DesktopShelfStyle::Pills,
-                tr("Cards") => DesktopShelfStyle::Cards
-            ),
-        );
+        sidebar_style_picker(l);
+        if cfg.desktop.shelf_style != DesktopShelfStyle::Cards {
+            l.pick(
+                tr("Sidebar mode"),
+                tr("Auto-collapse shrinks to icons when idle; keep expanded always shows labels"),
+                picks!(cfg.desktop.adaptive_sidebar, desktop.adaptive_sidebar;
+                    tr("Auto-collapse") => true,
+                    tr("Keep expanded") => false
+                ),
+            );
+        }
         l.pick(tr("Sort apps"), "", picks!(cfg.desktop.sort, desktop.sort; tr("Name") => DesktopSort::Name, tr("Category") => DesktopSort::Category));
         l.toggle(tr("Show Recycle Bin"), "", cfg.desktop.recycle_bin, |c| c.desktop.recycle_bin ^= true);
     }
@@ -1713,9 +1715,37 @@ pub(crate) fn draw_theme_card(ui: &mut Ui, preset: smooth_core::themes::ThemePre
     ui.p.fill_gradient(preview, 9.0, &[(0.0, spec.swatch[0]), (1.0, spec.swatch[1])], true);
     let glass_col = if spec.dark { Color::WHITE.alpha(0.18) } else { Color::WHITE.alpha(0.68) };
     match spec.shelf_style {
+        Some(DesktopShelfStyle::LiquidWave) => {
+            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0), 5.0, glass_col);
+            ui.p.quad((preview.x + 6.5, preview.y + 7.0), (preview.x + 9.5, preview.y + 13.0), (preview.x + 6.5, preview.y + 17.0), 1.8, spec.accent_swatch);
+            ui.p.quad((preview.x + 6.5, preview.y + 17.0), (preview.x + 4.5, preview.y + 22.0), (preview.x + 7.0, preview.y + 27.0), 1.8, spec.accent_swatch.alpha(0.75));
+            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            ui.p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            ui.p.circle(preview.x + 36.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+        }
+        Some(DesktopShelfStyle::AuroraGlass) => {
+            ui.p.fill_gradient(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, &[(0.0, spec.accent_swatch.alpha(0.62)), (1.0, glass_col)], true);
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+        }
+        Some(DesktopShelfStyle::AngleGlow) => {
+            let r = rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0);
+            ui.p.fill(r, 3.5, glass_col);
+            ui.p.stroke(r, 3.5, 1.1, spec.accent_swatch);
+            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.0, glass_col);
+            ui.p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+        }
+        Some(DesktopShelfStyle::Bracket) => {
+            let r = rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0);
+            ui.p.fill(r, 3.5, glass_col);
+            ui.p.line(r.x + 1.5, r.y + 2.0, r.x + 1.5, r.bottom() - 2.0, 1.8, spec.accent_swatch);
+            ui.p.line(r.x + 1.5, r.y + 2.0, r.x + 9.0, r.y + 2.0, 1.5, spec.accent_swatch);
+            ui.p.line(r.x + 1.5, r.bottom() - 2.0, r.x + 9.0, r.bottom() - 2.0, 1.5, spec.accent_swatch);
+            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.5, glass_col);
+        }
         Some(DesktopShelfStyle::Spine) => {
             ui.p.fill(rect(preview.x + 4.0, preview.y + 6.0, 12.0, 22.0), 4.0, glass_col);
-            ui.p.fill(rect(preview.x + 5.5, preview.y + 8.5, 2.0, 6.0), 1.0, spec.accent_swatch);
+            ui.p.fill(rect(preview.x + 5.5, preview.y + 8.5, 2.0, 17.0), 1.0, spec.accent_swatch);
             ui.p.fill(rect(preview.x + 19.0, preview.y + 5.0, 24.0, 24.0), 5.0, glass_col);
             ui.p.circle(preview.x + 26.0, preview.y + 13.0, 2.2, spec.accent_swatch);
             ui.p.circle(preview.x + 35.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
@@ -1739,6 +1769,73 @@ pub(crate) fn draw_theme_card(ui: &mut Ui, preset: smooth_core::themes::ThemePre
             ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
             ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
             ui.p.circle(preview.x + 37.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+        }
+        Some(DesktopShelfStyle::Docked) => {
+            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 10.0, 24.0), 5.0, glass_col);
+            for dy in [9.5, 16.5, 23.5] {
+                ui.p.circle(preview.x + 9.0, preview.y + dy, 2.4, if dy == 9.5 { spec.accent_swatch } else { Color::WHITE.alpha(0.75) });
+            }
+            ui.p.fill(rect(preview.x + 17.0, preview.y + 5.0, 25.0, 24.0), 5.0, glass_col);
+            ui.p.circle(preview.x + 24.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+        }
+        Some(DesktopShelfStyle::WaterDroplets) => {
+            for dy in [5.5, 13.0, 20.5] {
+                let x = preview.x + if dy == 5.5 { 6.5 } else { 4.0 };
+                let r = rect(x, preview.y + dy, 13.5, 5.5);
+                if dy == 5.5 {
+                    ui.p.fill_gradient(r, 2.75, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, spec.accent_swatch)], true);
+                } else {
+                    ui.p.fill(r, 2.75, glass_col);
+                }
+            }
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+        }
+        Some(DesktopShelfStyle::OrigamiFold) => {
+            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 4.0, glass_col);
+            ui.p.fill_gradient(
+                rect(preview.x + 4.0, preview.y + 5.0, 4.0, 24.0),
+                2.0,
+                &[(0.0, smooth_core::color::rgb(0x0ea5e9)), (0.5, smooth_core::color::rgb(0x7c3aed)), (1.0, smooth_core::color::rgb(0xf43f5e))],
+                false,
+            );
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::KoiGlow) => {
+            let r = rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0);
+            ui.p.fill_gradient(r, 5.0, &[(0.0, smooth_core::color::rgb(0x38bdf8).alpha(0.60)), (1.0, smooth_core::color::rgb(0xfb7185).alpha(0.55))], false);
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::BentoGrid) => {
+            for (dx, dy, lit) in [(4.0, 5.0, true), (13.0, 5.0, false), (4.0, 17.0, false), (13.0, 17.0, false)] {
+                let t = rect(preview.x + dx, preview.y + dy, 7.5, 10.0);
+                ui.p.fill(t, 2.5, if lit { spec.accent_swatch.alpha(0.50) } else { glass_col });
+            }
+            ui.p.fill(rect(preview.x + 23.0, preview.y + 5.0, 21.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::EdgeNotch) => {
+            ui.p.fill(rect(preview.x, preview.y + 5.0, 16.0, 24.0), 6.0, glass_col);
+            ui.p.fill(rect(preview.x, preview.y + 5.0, 2.4, 24.0), 0.0, spec.accent_swatch);
+            ui.p.fill(rect(preview.x + 19.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::HaloRings) => {
+            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 6.0, glass_col);
+            for (dy, col) in [(10.0, spec.accent_swatch), (17.0, smooth_core::color::rgb(0xf59e0b)), (24.0, smooth_core::color::rgb(0x10b981))] {
+                ui.p.ring(preview.x + 11.5, preview.y + dy, 2.5, 1.0, 1.0, col, col);
+            }
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::PaperLantern) => {
+            let r = rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0);
+            ui.p.fill(r, 5.0, smooth_core::color::rgb(0xfff7e6).alpha(0.85));
+            ui.p.stroke(r, 5.0, 1.0, smooth_core::color::rgb(0xea580c).alpha(0.65));
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+        }
+        Some(DesktopShelfStyle::NeonBlade) => {
+            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, smooth_core::color::rgb(0x101422).alpha(0.92));
+            let b = rect(preview.x + 6.0, preview.y + 7.5, 2.0, 19.0);
+            ui.p.fill_gradient(b, 1.0, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, smooth_core::color::rgb(0xfb7185))], false);
+            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         _ => {
             let shelf = rect(preview.x + 5.0, preview.y + 5.0, 28.0, 24.0);
@@ -1954,6 +2051,90 @@ fn companion_gallery(l: &mut List) {
         }
     }
     l.a.cut_top(4.0);
+}
+
+pub(crate) const SHELF_STYLE_ORDER: [DesktopShelfStyle; 17] = [
+    DesktopShelfStyle::LiquidWave,
+    DesktopShelfStyle::AuroraGlass,
+    DesktopShelfStyle::AngleGlow,
+    DesktopShelfStyle::Bracket,
+    DesktopShelfStyle::Ribbons,
+    DesktopShelfStyle::Spine,
+    DesktopShelfStyle::Pills,
+    DesktopShelfStyle::Docked,
+    DesktopShelfStyle::WaterDroplets,
+    DesktopShelfStyle::OrigamiFold,
+    DesktopShelfStyle::KoiGlow,
+    DesktopShelfStyle::BentoGrid,
+    DesktopShelfStyle::EdgeNotch,
+    DesktopShelfStyle::HaloRings,
+    DesktopShelfStyle::PaperLantern,
+    DesktopShelfStyle::NeonBlade,
+    DesktopShelfStyle::Cards,
+];
+
+pub(crate) fn sidebar_style_name(s: DesktopShelfStyle) -> &'static str {
+    match s {
+        DesktopShelfStyle::LiquidWave => tr("Liquid wave"),
+        DesktopShelfStyle::AuroraGlass => tr("Aurora glass"),
+        DesktopShelfStyle::AngleGlow => tr("Angle glow"),
+        DesktopShelfStyle::Bracket => tr("Bracket glass"),
+        DesktopShelfStyle::Ribbons => tr("Ribbon flow"),
+        DesktopShelfStyle::Spine => tr("Vertical accent"),
+        DesktopShelfStyle::Pills => tr("Floating pills"),
+        DesktopShelfStyle::Docked => tr("Glass docked"),
+        DesktopShelfStyle::WaterDroplets => tr("Water droplets"),
+        DesktopShelfStyle::OrigamiFold => tr("Origami fold"),
+        DesktopShelfStyle::KoiGlow => tr("Koi glow"),
+        DesktopShelfStyle::BentoGrid => tr("Bento grid"),
+        DesktopShelfStyle::EdgeNotch => tr("Edge notch"),
+        DesktopShelfStyle::HaloRings => tr("Halo rings"),
+        DesktopShelfStyle::PaperLantern => tr("Paper lantern"),
+        DesktopShelfStyle::NeonBlade => tr("Neon blade"),
+        DesktopShelfStyle::Cards => tr("Cards"),
+    }
+}
+
+pub(crate) fn draw_shelf_style_grid(ui: &mut Ui, a: &mut Rect) {
+    const COLS: usize = 4;
+    let cur = ui.st.cfg.desktop.shelf_style;
+    let c = ui.c;
+    for chunk in SHELF_STYLE_ORDER.chunks(COLS) {
+        let row = a.cut_top(30.0);
+        for (&style, cell) in chunk.iter().zip(row.columns(COLS, 6.0)) {
+            let active = style == cur;
+            let name = sidebar_style_name(style);
+            ui.p.fill(cell, 9.0, if active { c.accent.alpha(0.22) } else { c.track });
+            if active {
+                ui.p.stroke(cell, 9.0, 1.2, c.accent);
+            }
+            ui.center(name, cell, 11.5, if active { 600 } else { 400 }, if active { c.text } else { c.dim });
+            let s = ui.spot(cell, name, 9.0, Act::ApplyShelfStyle(style));
+            s.role = Role::Radio(active);
+        }
+        a.cut_top(6.0);
+    }
+}
+
+fn sidebar_style_picker(l: &mut List) {
+    let sub = tr("Hover any layout to preview uncollapsed on your desktop; click to apply");
+    if !l.wanted(tr("Shelf layout"), sub) {
+        return;
+    }
+    const COLS: usize = 4;
+    let rows = SHELF_STYLE_ORDER.len().div_ceil(COLS);
+    let h = 50.0 + rows as f32 * 36.0 + 8.0;
+    let r = l.a.cut_top(h).inset(0.0, 3.0);
+    if l.dry {
+        return;
+    }
+    let c = l.ui.c;
+    l.ui.p.fill(r, ROW_RADIUS, c.card);
+    let mut inner = r.inset(ROW_PAD, 10.0);
+    l.ui.text(tr("Shelf layout"), inner.cut_top(19.0), 13.5, 400, c.text);
+    l.ui.text(sub, inner.cut_top(16.0), 11.5, 400, c.faint);
+    inner.cut_top(8.0);
+    draw_shelf_style_grid(l.ui, &mut inner);
 }
 
 fn walk_name(w: WalkStyle) -> &'static str {

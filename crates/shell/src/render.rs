@@ -531,6 +531,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "welcome0" => What::Welcome(0),
         "welcome1" => What::Welcome(1),
         "welcome2" => What::Welcome(2),
+        "rail" | "rail-focused" | "rail-expanded" => {
+            st.rail_focused = name != "rail";
+            st.rail_hover = (name == "rail-focused").then_some(RailTab::Apps);
+            st.rail_open = (name == "rail-expanded").then_some(RailTab::Apps);
+            if matches!(st.cfg.desktop.shelf_style, smooth_core::config::DesktopShelfStyle::Pills | smooth_core::config::DesktopShelfStyle::WaterDroplets) {
+                return Some(RailTab::ALL.into_iter().map(What::DesktopRailPill).collect());
+            }
+            What::DesktopRail
+        }
         _ => match name.split_once('-') {
             Some(("settings", "pill")) => {
                 (st.cfg.pill.at_rest, st.cfg.pill.words) = (AtRest::Words, "Back at two".into());

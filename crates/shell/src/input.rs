@@ -189,7 +189,7 @@ impl App {
                         if self.st.rail_hover.take().is_some() {
                             self.dirty |= topic::DESKTOP;
                         }
-                        if self.st.rail_open.is_some() && !self.st.rail_pinned {
+                        if (self.st.rail_open.is_some() || self.st.rail_focused) && !self.st.rail_pinned {
                             self.after(Tick::RailClose, 260);
                         }
                         win::set_cursor(win::Cursor::Arrow);
@@ -248,10 +248,17 @@ impl App {
                     self.desktops[di].sync_opacity(&self.st, self.motion, hit.is_some() || in_rail);
                     if let Some(tab) = rail_tab {
                         self.cancel(Tick::RailClose);
+                        if !self.st.rail_focused {
+                            self.st.rail_focused = true;
+                            self.dirty |= topic::DESKTOP;
+                        }
                         if self.st.rail_open.is_some() {
                             self.cancel(Tick::RailOpen);
                             self.st.rail_hover = None;
                             if self.st.rail_open != Some(tab) {
+                                if tab == RailTab::Recent {
+                                    crate::jobs::recent(&self.link);
+                                }
                                 self.st.rail_open = Some(tab);
                                 self.dirty |= topic::DESKTOP;
                             }
@@ -262,12 +269,16 @@ impl App {
                         }
                     } else if in_rail {
                         self.cancel(Tick::RailClose);
+                        if !self.st.rail_focused {
+                            self.st.rail_focused = true;
+                            self.dirty |= topic::DESKTOP;
+                        }
                     } else {
                         self.cancel(Tick::RailOpen);
                         if self.st.rail_hover.take().is_some() {
                             self.dirty |= topic::DESKTOP;
                         }
-                        if self.st.rail_open.is_some() && !self.st.rail_pinned {
+                        if (self.st.rail_open.is_some() || self.st.rail_focused) && !self.st.rail_pinned {
                             self.after(Tick::RailClose, 260);
                         }
                     }
@@ -603,6 +614,13 @@ impl App {
         };
         if theme_hover != self.theme_preview {
             self.preview_theme(theme_hover);
+        }
+        let shelf_hover = match spot.as_ref().map(|s| &s.act) {
+            Some(Act::ApplyShelfStyle(s)) => Some(*s),
+            _ => None,
+        };
+        if shelf_hover != self.shelf_preview {
+            self.preview_shelf(shelf_hover);
         }
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
         // Pointing chooses in the switcher only after the cursor has moved.
@@ -1765,9 +1783,10 @@ impl App {
         }
         let (ctrl, shift) = (win::held(VK_CONTROL), win::held(VK_SHIFT));
         if self.shown.panel.is_none() && self.shown.menu.is_none() {
-            if k == VK_ESCAPE && self.st.rail_open.is_some() {
+            if k == VK_ESCAPE && (self.st.rail_open.is_some() || self.st.rail_focused) {
                 self.st.rail_open = None;
                 self.st.rail_hover = None;
+                self.st.rail_focused = false;
                 self.st.rail_pinned = false;
                 self.dirty |= topic::DESKTOP;
             }

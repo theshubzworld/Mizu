@@ -89,6 +89,7 @@ pub enum WallTab {
     #[default]
     Themes,
     Wallpapers,
+    Shelves,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -480,6 +481,7 @@ pub enum Act {
     EmptyDesktopRecycleBin,
     DesktopLaunch(String),
     ApplyTheme(smooth_core::themes::ThemePreset),
+    ApplyShelfStyle(smooth_core::config::DesktopShelfStyle),
     WallTab(WallTab),
     NetTab(NetTab),
     NetBlock(String, bool),
@@ -901,6 +903,8 @@ pub struct State {
     pub recycle_full: bool,
     pub rail_open: Option<RailTab>,
     pub rail_hover: Option<RailTab>,
+    pub rail_focused: bool,
+    pub rail_preview: bool,
     pub rail_pinned: bool,
     pub rail_cat: Category,
     /// Start category pills, pin mode, and System tab state.
@@ -1103,6 +1107,8 @@ impl State {
             recycle_full: false,
             rail_open: None,
             rail_hover: None,
+            rail_focused: false,
+            rail_preview: false,
             rail_pinned: false,
             rail_cat: Category::All,
             start_cat: Category::All,

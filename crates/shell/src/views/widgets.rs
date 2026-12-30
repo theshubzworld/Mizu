@@ -194,31 +194,42 @@ pub fn draw(ui: &mut Ui, w: &What) {
         Island::ScreenTime => screen(ui, a),
         Island::Wallpaper => {
             let mut head = a.cut_top(30.0);
-            let tabs_r = head.cut_right(196.0);
+            let tabs_r = head.cut_right(264.0);
             ui.segments(
                 tabs_r,
                 &[
                     (tr("Themes").into(), st.wall_tab == WallTab::Themes, Act::WallTab(WallTab::Themes)),
                     (tr("Wallpapers").into(), st.wall_tab == WallTab::Wallpapers, Act::WallTab(WallTab::Wallpapers)),
+                    (tr("Shelves").into(), st.wall_tab == WallTab::Shelves, Act::WallTab(WallTab::Shelves)),
                 ],
             );
-            ui.text(tr("Themes & wallpapers"), head, 15.0, 600, c.text);
+            ui.text(tr("Desktop studio"), head, 15.0, 600, c.text);
             a.cut_top(4.0);
             let hint = match st.wall_tab {
                 WallTab::Themes => tr("Hover any theme to preview live; click to apply"),
                 WallTab::Wallpapers => tr("Code-driven animated wallpapers that adapt to every theme, music & weather"),
+                WallTab::Shelves => tr("Hover any layout to preview uncollapsed on your desktop; click to apply"),
             };
             ui.text(hint, a.cut_top(18.0), 11.8, 400, c.faint);
             a.cut_top(6.0);
             let foot = a.cut_bottom(34.0);
             a.cut_bottom(10.0);
-            ui.button(foot, Some(g::BRUSH), tr("Appearance settings"), Kind::Normal, Act::Open(What::Settings(Page::Look)));
+            if st.wall_tab == WallTab::Shelves {
+                ui.button(foot, Some(g::APPS), tr("Desktop settings"), Kind::Normal, Act::Open(What::Settings(Page::Desktop)));
+            } else {
+                ui.button(foot, Some(g::BRUSH), tr("Appearance settings"), Kind::Normal, Act::Open(What::Settings(Page::Look)));
+            }
             let body_h = match st.wall_tab {
                 WallTab::Themes => ThemePreset::ALL.len().div_ceil(4) as f32 * 84.0,
                 WallTab::Wallpapers => {
                     let cards = LivingWall::ALL.len().div_ceil(4) as f32 * 84.0;
                     let extra = if st.cfg.desktop.wall_kind != LivingWall::Off { 10.0 + 4.0 * 44.0 } else { 10.0 + 44.0 };
                     cards + extra
+                }
+                WallTab::Shelves => {
+                    let rows = super::settings::SHELF_STYLE_ORDER.len().div_ceil(4) as f32 * 36.0;
+                    let mode = if st.cfg.desktop.shelf_style != smooth_core::config::DesktopShelfStyle::Cards { 46.0 } else { 0.0 };
+                    rows + 14.0 + 46.0 + mode
                 }
             };
             ui.out.body = Some((a, body_h));
@@ -949,6 +960,31 @@ pub fn body(ui: &mut Ui, w: &What) {
                 ui.text(label, rect(q.x, q.y, q.w - 48.0, q.h), 12.5, 500, c.text);
                 ui.toggle(col_r, 12.0, 12.0, on, label, act);
             }
+        }
+        WallTab::Shelves => {
+            let c = ui.c;
+            let cfg = &st.cfg.desktop;
+            super::settings::draw_shelf_style_grid(ui, &mut a);
+            a.cut_top(8.0);
+            if cfg.shelf_style != smooth_core::config::DesktopShelfStyle::Cards {
+                let r = a.cut_top(44.0).inset(0.0, 3.0);
+                ui.p.fill(r, 12.0, c.card);
+                let mut q = r.inset(12.0, 0.0);
+                let seg = q.cut_right(252.0).center(252.0, 28.0);
+                ui.text(tr("Sidebar mode"), q, 12.5, 500, c.text);
+                ui.segments(
+                    seg,
+                    &[
+                        (tr("Auto-collapse").into(), cfg.adaptive_sidebar, Act::Set(Rc::new(|c| c.desktop.adaptive_sidebar = true))),
+                        (tr("Keep expanded").into(), !cfg.adaptive_sidebar, Act::Set(Rc::new(|c| c.desktop.adaptive_sidebar = false))),
+                    ],
+                );
+            }
+            let r = a.cut_top(44.0).inset(0.0, 3.0);
+            ui.p.fill(r, 12.0, c.card);
+            let q = r.inset(12.0, 0.0);
+            ui.text(tr("Glass shelves"), rect(q.x, q.y, q.w - 52.0, q.h), 12.5, 500, c.text);
+            ui.toggle(r, 12.0, 12.0, cfg.shelves, tr("Glass shelves"), Act::Set(Rc::new(|c| c.desktop.shelves ^= true)));
         }
     }
 }

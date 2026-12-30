@@ -804,6 +804,10 @@ impl App {
                     self.st.rail_pinned = false;
                     self.st.rail_open = None;
                 } else {
+                    if tab == RailTab::Recent {
+                        jobs::recent(&self.link);
+                    }
+                    self.st.rail_focused = true;
                     self.st.rail_open = Some(tab);
                     self.st.rail_pinned = true;
                 }
@@ -834,9 +838,10 @@ impl App {
                 for d in &mut self.desktops {
                     d.hop_path(&self.st, self.motion, &path);
                 }
-                if !self.st.rail_pinned && self.st.rail_open.is_some() {
+                if !self.st.rail_pinned && (self.st.rail_open.is_some() || self.st.rail_focused) {
                     self.st.rail_open = None;
                     self.st.rail_hover = None;
+                    self.st.rail_focused = false;
                     self.dirty |= topic::DESKTOP;
                 }
                 self.expect();
@@ -847,6 +852,7 @@ impl App {
             }
             Act::ApplyTheme(preset) => {
                 let was_previewing = self.theme_preview.take().is_some();
+                self.st.rail_preview = self.shelf_preview.is_some();
                 if let Some((look, desktop)) = self.theme_backup.take() {
                     self.st.cfg.look = look;
                     self.st.cfg.desktop = desktop;
@@ -856,6 +862,22 @@ impl App {
                 if was_previewing && self.st.cfg == before {
                     self.look();
                     self.restyle();
+                }
+            }
+            Act::ApplyShelfStyle(style) => {
+                let was_previewing = self.shelf_preview.take().is_some();
+                self.st.rail_preview = self.theme_preview.is_some();
+                if let Some((shelves, prev)) = self.shelf_backup.take() {
+                    self.st.cfg.desktop.shelves = shelves;
+                    self.st.cfg.desktop.shelf_style = prev;
+                }
+                let before = self.st.cfg.clone();
+                self.set(|c| {
+                    c.desktop.shelves = true;
+                    c.desktop.shelf_style = style;
+                });
+                if was_previewing && self.st.cfg == before {
+                    self.dirty |= topic::DESKTOP | topic::VIEW;
                 }
             }
             Act::WallTab(tab) => {

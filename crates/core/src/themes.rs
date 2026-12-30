@@ -81,7 +81,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.18,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::WaterDroplets),
             },
             Self::LiquidDark => ThemeSpec {
                 preset: self,
@@ -98,7 +98,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.22,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::NeonBlade),
             },
             Self::FramelessAir => ThemeSpec {
                 preset: self,
@@ -115,7 +115,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Clear,
                 desktop_fill: 0.0,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::EdgeNotch),
             },
             Self::AuroraFrost => ThemeSpec {
                 preset: self,
@@ -132,7 +132,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Frosted,
                 desktop_fill: 0.34,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::AuroraGlass),
             },
             Self::SageSpine => ThemeSpec {
                 preset: self,
@@ -200,7 +200,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Frosted,
                 desktop_fill: 0.38,
                 dim_idle: false,
-                shelf_style: Some(DesktopShelfStyle::Cards),
+                shelf_style: Some(DesktopShelfStyle::HaloRings),
             },
             Self::SakuraDew => ThemeSpec {
                 preset: self,
@@ -217,7 +217,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.22,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::KoiGlow),
             },
             Self::GhibliSky => ThemeSpec {
                 preset: self,
@@ -234,7 +234,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.22,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::LiquidWave),
             },
             Self::MatchaMilk => ThemeSpec {
                 preset: self,
@@ -251,7 +251,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Frosted,
                 desktop_fill: 0.30,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::PaperLantern),
             },
             Self::StarlightChibi => ThemeSpec {
                 preset: self,
@@ -268,7 +268,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.28,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::AngleGlow),
             },
             Self::DewdropMoss => ThemeSpec {
                 preset: self,
@@ -285,7 +285,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.18,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::BentoGrid),
             },
             Self::HoneycombSun => ThemeSpec {
                 preset: self,
@@ -302,7 +302,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.22,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::Bracket),
             },
             Self::FireflyHollow => ThemeSpec {
                 preset: self,
@@ -319,7 +319,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.26,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::OrigamiFold),
             },
             Self::PetalCanopy => ThemeSpec {
                 preset: self,
@@ -336,7 +336,7 @@ impl ThemePreset {
                 desktop_glass: DesktopGlass::Liquid,
                 desktop_fill: 0.20,
                 dim_idle: false,
-                shelf_style: None,
+                shelf_style: Some(DesktopShelfStyle::Docked),
             },
         }
     }
@@ -360,7 +360,7 @@ impl ThemePreset {
         }
     }
 
-    /// Returns `true` when `cfg` currently matches this preset.
+    /// Returns `true` when `cfg` currently matches this preset (independent of customized sidebar layout).
     pub fn matches(self, cfg: &Config) -> bool {
         let s = self.spec();
         cfg.look.theme == s.theme
@@ -370,7 +370,6 @@ impl ThemePreset {
             && cfg.desktop.glass_style == s.desktop_glass
             && (cfg.look.tint - s.tint).abs() < 0.03
             && (cfg.desktop.glass_fill - s.desktop_fill).abs() < 0.03
-            && s.shelf_style.is_none_or(|style| cfg.desktop.shelf_style == style)
     }
 
     /// Curated Smart Living Wallpaper paired with this theme when `wall_kind == LivingWall::Auto`.

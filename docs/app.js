@@ -1,6 +1,6 @@
 (() => {
   const REPO = 'theshubzworld/Mizu';
-  const FALLBACK_VERSION = 'v1.0.1';
+  const FALLBACK_VERSION = 'v1.0.2';
   const THEME_KEY = 'mizu-site-theme';
 
   // 1. 4-Theme Light & Dark Website Switcher (paper, matcha, dark, espresso)

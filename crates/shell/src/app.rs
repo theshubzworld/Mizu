@@ -310,6 +310,10 @@ pub struct App {
     pub theme_preview: Option<smooth_core::themes::ThemePreset>,
     /// Pre-preview look & desktop config snapshot restored if the user leaves without clicking.
     pub theme_backup: Option<(smooth_core::config::Look, smooth_core::config::DesktopCfg)>,
+    /// Currently hovered Shelf layout style being live-previewed uncollapsed on the desktop.
+    pub shelf_preview: Option<smooth_core::config::DesktopShelfStyle>,
+    /// Pre-preview `(shelves_enabled, shelf_style)` restored when the pointer leaves without clicking.
+    pub shelf_backup: Option<(bool, smooth_core::config::DesktopShelfStyle)>,
     /// Last companion animation frame timestamp.
     companion_at: Instant,
     /// Last Smart Living Wallpaper frame timestamp.
@@ -528,6 +532,8 @@ impl App {
             desktop_hover: None,
             theme_preview: None,
             theme_backup: None,
+            shelf_preview: None,
+            shelf_backup: None,
             companion_at: Instant::now(),
             wall_at: Instant::now(),
             before_import: None,
@@ -1124,6 +1130,9 @@ impl App {
             Tick::LivingWall => self.step_wallpaper(false),
             Tick::RailOpen => {
                 if let Some(tab) = self.st.rail_hover.take() {
+                    if tab == RailTab::Recent {
+                        jobs::recent(&self.link);
+                    }
                     if self.st.rail_open != Some(tab) {
                         self.st.rail_open = Some(tab);
                         self.dirty |= topic::DESKTOP;
@@ -1131,9 +1140,10 @@ impl App {
                 }
             }
             Tick::RailClose => {
-                if !self.st.rail_pinned && self.st.rail_open.is_some() {
+                if !self.st.rail_pinned && (self.st.rail_open.is_some() || self.st.rail_focused) {
                     self.st.rail_open = None;
                     self.st.rail_hover = None;
+                    self.st.rail_focused = false;
                     self.dirty |= topic::DESKTOP;
                 }
             }
@@ -1302,8 +1312,9 @@ impl App {
                         self.close_menu();
                     }
                     if matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) {
-                        // What is typed now goes elsewhere, and any unclicked theme hover preview reverts cleanly.
+                        // What is typed now goes elsewhere, and any unclicked hover previews revert cleanly.
                         self.preview_theme(None);
+                        self.preview_shelf(None);
                         self.set_field(None);
                     }
                 }
@@ -1959,7 +1970,7 @@ impl App {
             }
             Msg::Recent(v) => {
                 st.recent = v;
-                self.dirty |= topic::SEARCH;
+                self.dirty |= topic::SEARCH | topic::DESKTOP;
             }
             Msg::Documents(turn, files) => {
                 if jobs::DOCUMENTS.counts(turn) && self.shown.menu.is_some() && !files.is_empty() {
@@ -2270,6 +2281,9 @@ impl App {
         let monitors: Vec<util::Monitor> = self.screens.iter().map(|s| s.m.clone()).collect();
         let factor = self.st.cfg.general.size / 100.0;
         let same = self.desktops.len() == monitors.len() && self.desktops.iter().zip(&monitors).all(|(d, m)| d.m == *m && (d.scale - (m.scale * factor)).abs() < 0.001);
+        if self.st.cfg.desktop.shelves && self.st.recent.is_empty() {
+            jobs::recent(&self.link);
+        }
         if same {
             return;
         }
@@ -3105,6 +3119,7 @@ impl App {
                 p.apply(&mut self.st.cfg);
                 self.st.cfg.repair();
                 self.theme_preview = Some(p);
+                self.st.rail_preview = true;
                 if self.st.cfg.desktop.shelf_style != was_style {
                     self.st.rail_open = None;
                 }
@@ -3116,9 +3131,11 @@ impl App {
                     self.wallpaper();
                 }
                 self.restyle();
+                self.step_wallpaper(true);
             }
             None => {
                 self.theme_preview = None;
+                self.st.rail_preview = self.shelf_preview.is_some();
                 if let Some((look, desktop)) = self.theme_backup.take() {
                     self.st.cfg.look = look;
                     self.st.cfg.desktop = desktop;
@@ -3133,6 +3150,45 @@ impl App {
                         self.wallpaper();
                     }
                     self.restyle();
+                    self.step_wallpaper(true);
+                } else {
+                    self.dirty |= topic::DESKTOP;
+                }
+            }
+        }
+    }
+    /// Live-preview a Shelf layout style uncollapsed on hover without saving; `None` restores the saved layout.
+    pub fn preview_shelf(&mut self, style: Option<smooth_core::config::DesktopShelfStyle>) {
+        if self.shelf_preview == style {
+            return;
+        }
+        let was_shelves = self.st.cfg.desktop.shelves;
+        match style {
+            Some(s) => {
+                if self.shelf_backup.is_none() {
+                    self.shelf_backup = Some((self.st.cfg.desktop.shelves, self.st.cfg.desktop.shelf_style));
+                }
+                self.st.cfg.desktop.shelves = true;
+                self.st.cfg.desktop.shelf_style = s;
+                self.shelf_preview = Some(s);
+                self.st.rail_preview = true;
+                self.st.rail_open = None;
+                if !was_shelves {
+                    self.sync_desktop();
+                }
+                self.dirty |= topic::DESKTOP | topic::VIEW;
+            }
+            None => {
+                self.shelf_preview = None;
+                self.st.rail_preview = self.theme_preview.is_some();
+                if let Some((shelves, prev)) = self.shelf_backup.take() {
+                    self.st.cfg.desktop.shelves = shelves;
+                    self.st.cfg.desktop.shelf_style = prev;
+                    self.st.rail_open = None;
+                    if self.st.cfg.desktop.shelves != was_shelves {
+                        self.sync_desktop();
+                    }
+                    self.dirty |= topic::DESKTOP | topic::VIEW;
                 }
             }
         }
@@ -3140,6 +3196,7 @@ impl App {
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
         self.preview_theme(None);
+        self.preview_shelf(None);
         self.end_peek();
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
@@ -4039,7 +4096,8 @@ impl App {
                     os::desktop::restore_icons();
                 }
             }
-        } else if was.desktop.glass_style != now.desktop.glass_style
+        } else if was.look != now.look
+            || was.desktop.glass_style != now.desktop.glass_style
             || was.desktop.glass_fill != now.desktop.glass_fill
             || was.desktop.wall_color != now.desktop.wall_color
             || was.desktop.wall_speed != now.desktop.wall_speed
@@ -4141,6 +4199,7 @@ impl App {
     }
     fn leave(&mut self) {
         self.preview_theme(None);
+        self.preview_shelf(None);
         self.end_peek();
         wins::let_banner();
         // From now on nobody is told that this copy is running, so another one can take its place.
