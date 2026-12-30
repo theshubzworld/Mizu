@@ -1143,9 +1143,7 @@ fn search(l: &mut List) {
     l.toggle(tr("Folders beside the power button"), tr("Documents, downloads and pictures"), cfg.search.places, |c| c.search.places ^= true);
     l.toggle(tr("Show all apps"), tr("Without them only the pinned ones; search still finds everything"), cfg.search.all_apps, |c| c.search.all_apps ^= true);
     if cfg.search.all_apps {
-        l.toggle(tr("Only installed apps"), tr("Hides system tools, uninstallers and duplicate shortcuts; search still finds them"), cfg.search.installed_only, |c| {
-            c.search.installed_only ^= true
-        });
+        l.toggle(tr("Only installed apps"), tr("Hides system tools, uninstallers and duplicate shortcuts; search still finds them"), cfg.search.installed_only, |c| c.search.installed_only ^= true);
         l.toggle(tr("Show system apps"), tr("Adds a System tab next to search for Windows tools and utilities"), cfg.search.system_apps, |c| c.search.system_apps ^= true);
         l.toggle(tr("Organise by category"), tr("Groups apps with category filters at the top of Start"), cfg.search.grouped, |c| c.search.grouped ^= true);
         l.pick(tr("Arrange all apps"), "", picks!(cfg.search.apps_as, search.apps_as; tr("Grid") => AppsAs::Grid, tr("List") => AppsAs::List));

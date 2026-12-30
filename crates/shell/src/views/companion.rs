@@ -609,11 +609,7 @@ pub fn layout_stage(st: &State, ctx: Ctx, islands_right: f32, right_edge: f32) -
     let strip = layout::strip(st);
     let inline_feet_y = if bottom { ctx.h - 10.0 } else { strip + 6.0 };
     let roof_feet_y = if bottom {
-        let bar_top = if st.cfg.bar.backing != smooth_core::config::Backing::Off {
-            ctx.h - strip
-        } else {
-            ctx.h - st.cfg.bar.distance - super::bar::PILL_H
-        };
+        let bar_top = if st.cfg.bar.backing != smooth_core::config::Backing::Off { ctx.h - strip } else { ctx.h - st.cfg.bar.distance - super::bar::PILL_H };
         (bar_top + 1.0).max(size * 0.94 + 6.0)
     } else {
         (strip + size * 0.94).min(ctx.h - 8.0)

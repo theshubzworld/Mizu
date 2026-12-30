@@ -130,41 +130,68 @@
   });
   applyStagePreset(activePreset);
 
-  // 3. Real Rendered Mizu Screenshot Switcher
+  // 3. Real Rendered Mizu Screenshot & All-16-Themes Showcase Switcher
   const SHOTS = {
     themes: {
       src: './assets/shot-themes.png',
-      alt: 'Mizu Theme Studio with 16 handcrafted glass and gradient themes',
-      caption: 'Real offscreen render: Settings → Appearance showing all 16 Theme Studio presets with instant live hover preview.',
+      alt: 'Mizu Theme Studio in Liquid Light showing all 16 presets',
+      caption: 'Real Direct2D render: Settings → Appearance in Liquid Light over its volumetric living wallpaper.',
+    },
+    grid16: {
+      src: './assets/themes-all-16.jpg',
+      alt: 'All 16 Mizu themes rendered with their Smart Living Wallpapers',
+      caption: 'All 16 Mizu themes with their matched Smart Living Wallpapers — click or hover any theme chip on the left to zoom in.',
     },
     bar: {
       src: './assets/shot-bar.png',
-      alt: 'Mizu floating liquid-glass bar with islands and Start button',
-      caption: 'Real offscreen render: Floating liquid-glass islands with Mizu Start icon, CPU/RAM/disk meters, weather, and login-code pill.',
+      alt: 'Mizu floating liquid-glass bar with islands and Origami Wave Wing Start button',
+      caption: 'Real Direct2D render: Floating liquid-glass islands with Origami Wave Wing Start icon, CPU/RAM/disk meters, weather, and login-code pill.',
     },
     about: {
       src: './assets/shot-about.png',
       alt: 'Mizu dark glass About page with version and updater',
-      caption: 'Real offscreen render: Dark frosted glass Settings → About with built-in GitHub updater and GPL-3.0 Smooth attribution.',
+      caption: 'Real Direct2D render: Dark frosted glass Settings → About with built-in GitHub updater and GPL-3.0 Smooth attribution.',
     },
     welcome: {
       src: './assets/shot-welcome.png',
       alt: 'Mizu first-launch welcome screen',
-      caption: 'Real offscreen render: Clean first-run onboarding — zero accounts, zero telemetry, taskbar always restored on quit.',
+      caption: 'Real Direct2D render: Clean first-run onboarding — zero accounts, zero telemetry, taskbar always restored on quit.',
     },
   };
 
   const shotImg = document.getElementById('showcase-shot');
   const shotCap = document.getElementById('showcase-caption');
-  document.querySelectorAll('.shot-tab').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const s = SHOTS[btn.dataset.shot];
-      if (!s || !shotImg) return;
-      document.querySelectorAll('.shot-tab').forEach((b) => b.classList.toggle('active', b === btn));
-      shotImg.src = s.src;
-      shotImg.alt = s.alt;
-      if (shotCap) shotCap.textContent = s.caption;
-    });
+  const shotTabs = document.querySelectorAll('.shot-tab');
+  const themeChips = document.querySelectorAll('[data-mizu-theme]');
+
+  function showShot(key) {
+    const s = SHOTS[key];
+    if (!s || !shotImg) return;
+    shotTabs.forEach((b) => b.classList.toggle('active', b.dataset.shot === key));
+    themeChips.forEach((c) => c.classList.remove('active'));
+    shotImg.src = s.src;
+    shotImg.alt = s.alt;
+    if (shotCap) shotCap.textContent = s.caption;
+  }
+
+  function showMizuTheme(slug, label) {
+    if (!shotImg) return;
+    shotTabs.forEach((b) => b.classList.remove('active'));
+    themeChips.forEach((c) => c.classList.toggle('active', c.dataset.mizuTheme === slug));
+    shotImg.src = `./assets/themes/${slug}.jpg`;
+    shotImg.alt = `${label} — Mizu theme with Smart Living Wallpaper`;
+    if (shotCap) shotCap.textContent = `${label} — Real 1440×810 Direct2D render showing its matched Smart Living Wallpaper, floating dock, and glass Quick Settings.`;
+  }
+
+  shotTabs.forEach((btn) => {
+    btn.addEventListener('click', () => showShot(btn.dataset.shot));
+  });
+
+  themeChips.forEach((chip) => {
+    const slug = chip.dataset.mizuTheme;
+    const label = chip.textContent.trim();
+    chip.addEventListener('mouseenter', () => showMizuTheme(slug, label));
+    chip.addEventListener('click', () => showMizuTheme(slug, label));
   });
 
   // 4. Tabbed Shortcuts / Mouse / CLI / Backup Reference

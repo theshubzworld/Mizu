@@ -379,11 +379,8 @@ impl SharePreset {
 
     /// Strictly parse and verify a `MIZU1:...` or legacy `SMOOTH1:...` share code (tolerates surrounding chat text).
     pub fn from_code_verified(raw: &str) -> Result<Self, RejectReason> {
-        let (start, plen) = raw
-            .find(CODE_PREFIX)
-            .map(|i| (i, CODE_PREFIX.len()))
-            .or_else(|| raw.find(LEGACY_CODE_PREFIX).map(|i| (i, LEGACY_CODE_PREFIX.len())))
-            .ok_or(RejectReason::NotASmoothSetup)?;
+        let (start, plen) =
+            raw.find(CODE_PREFIX).map(|i| (i, CODE_PREFIX.len())).or_else(|| raw.find(LEGACY_CODE_PREFIX).map(|i| (i, LEGACY_CODE_PREFIX.len()))).ok_or(RejectReason::NotASmoothSetup)?;
         let rest = &raw[start + plen..];
         let token: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_').collect();
         if token.is_empty() {

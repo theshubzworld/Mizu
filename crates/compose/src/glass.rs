@@ -253,7 +253,11 @@ impl Glass {
             Backdrop::Live => {
                 if let Ok(behind) = c.CreateHostBackdropBrush() {
                     let sat = if s.gradient.is_some() {
-                        if p.dark { 1.15 } else { 1.10 }
+                        if p.dark {
+                            1.15
+                        } else {
+                            1.10
+                        }
                     } else if p.dark {
                         1.28
                     } else {

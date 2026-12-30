@@ -104,11 +104,15 @@ Mizu is unsigned open-source software and registers an optional keyboard hook fo
 
 ---
 
-## 🎨 Theme Studio — 16 Handcrafted Themes
+## 🎨 Theme Studio — All 16 Themes + Smart Living Wallpapers
 
 Open **Settings → Appearance** and move your cursor across the gallery — Mizu previews each look live on your desktop without restarting or breaking app icons.
 
-[**Try the interactive theme showcase on the Mizu Website →**](https://theshubzworld.github.io/Mizu/#themes)
+<p align="center">
+  <img src="docs/assets/themes-all-16.jpg" alt="All 16 Mizu Themes with Smart Living Wallpapers" width="100%">
+</p>
+
+[**Hover & explore all 16 themes full-screen on the Mizu Website →**](https://theshubzworld.github.io/Mizu/#themes)
 
 <details>
 <summary>See all 16 built-in themes</summary>

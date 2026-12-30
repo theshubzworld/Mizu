@@ -1121,9 +1121,7 @@ impl Page {
         let near = |f: &Frame, r: Rect| spring.filter(|_| f.seen().is_some_and(|a| hover_neighbors(a, r)));
         // In an icon grid, let the highlight glide smoothly even diagonally.
         let near_grid = |f: &Frame, r: Rect| {
-            cx.motion.follow().filter(|_| {
-                f.seen().is_some_and(|a| (a.w - r.w).abs() <= 1.0 && (a.h - r.h).abs() <= 1.0 && (a.cx() - r.cx()).hypot(a.cy() - r.cy()) < r.w.max(r.h) * 4.5)
-            })
+            cx.motion.follow().filter(|_| f.seen().is_some_and(|a| (a.w - r.w).abs() <= 1.0 && (a.h - r.h).abs() <= 1.0 && (a.cx() - r.cx()).hypot(a.cy() - r.cy()) < r.w.max(r.h) * 4.5))
         };
         match glow {
             Some((Place::Chrome(_), r, q)) => {

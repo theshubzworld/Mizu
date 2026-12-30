@@ -61,6 +61,26 @@ pub fn run(args: &[String]) -> Result<()> {
                 None => eprintln!("no such setting: {change}"),
             }
         }
+        if let Some(slug) = val("theme") {
+            let norm = |s: &str| s.chars().filter(char::is_ascii_alphanumeric).map(|c| c.to_ascii_lowercase()).collect::<String>();
+            let want = norm(slug);
+            if let Some(preset) = smooth_core::themes::ThemePreset::ALL.into_iter().find(|p| norm(p.spec().name) == want) {
+                preset.apply(&mut st.cfg);
+                st.cfg.desktop.wall_kind = smooth_core::config::LivingWall::Auto;
+                st.wall_rt.clock = 9.4;
+                st.wall_rt.energy = 0.42;
+                st.wall_rt.bands = [0.36, 0.68, 0.52, 0.34, 0.25];
+                crate::icons::LIGHT.store(!preset.spec().dark, std::sync::atomic::Ordering::Relaxed);
+                let acc = Color::parse(preset.spec().accent).unwrap_or(st.accent);
+                st.colour(preset.spec().dark, acc);
+            }
+        }
+        if has("living") {
+            st.cfg.desktop.wall_kind = smooth_core::config::LivingWall::Auto;
+            st.wall_rt.clock = 9.4;
+            st.wall_rt.energy = 0.42;
+            st.wall_rt.bands = [0.36, 0.68, 0.52, 0.34, 0.25];
+        }
         if has("contrast") {
             // Two that come with Windows: Desert and Night sky.
             let [window, text, highlight, highlight_text, link] =
@@ -68,6 +88,14 @@ pub fn run(args: &[String]) -> Result<()> {
             st.contrast = Some(Contrast { window, text, highlight, highlight_text, link });
         }
         st.colour(st.pal.dark, st.accent);
+        if val("theme").is_some() {
+            let dark = match st.cfg.look.theme {
+                smooth_core::config::Theme::Dark => true,
+                smooth_core::config::Theme::Light => false,
+                smooth_core::config::Theme::Auto => !has("light"),
+            };
+            st.colour(dark, st.accent);
+        }
         if !st.cfg.status.names_keyboard(&[1, 2]) {
             st.keyboard = Default::default();
         }
@@ -109,7 +137,7 @@ pub fn run(args: &[String]) -> Result<()> {
         // The first pass finds out which pictures are needed.
         for _ in 0..2 {
             gfx.shared.cut();
-            let (w, h, px) = paint(&gfx, &st, &list, open.as_ref(), screen, scale, scroll)?;
+            let (w, h, px) = paint(&gfx, &st, &list, open.as_ref(), screen, scale, scroll, name == "scene")?;
             let wanted: Vec<String> = st.wanted.borrow_mut().drain().collect();
             for k in wanted {
                 let i = crate::icons::load(&k, None).map(|p| Bitmap::new(p.w, p.h, p.bgra));
@@ -143,7 +171,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let page = |s: &str| Page::ALL.into_iter().find(|p| format!("{p:?}").to_lowercase() == s);
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
-        "bar" => return Some(vec![]),
+        "bar" | "scene" => return Some(vec![]),
         "bar-squares" => {
             st.cfg.bar.start_button = StartButton::Squares;
             return Some(vec![]);
@@ -792,10 +820,7 @@ fn glass(p: &mut Painter, st: &State, r: Rect, radius: f32) {
     } else {
         p.fill_gradient(r, radius, &[(0.0, st.pal.tint.0), (1.0, st.pal.tint.1)], false);
     }
-    let rim = (st.cfg.look.glass == smooth_core::config::Glass::Gradient && st.pal.edge.is_none())
-        .then(|| st.cfg.look.gradient.rim_tint(st.pal.dark))
-        .flatten()
-        .unwrap_or(st.pal.rim.0);
+    let rim = (st.cfg.look.glass == smooth_core::config::Glass::Gradient && st.pal.edge.is_none()).then(|| st.cfg.look.gradient.rim_tint(st.pal.dark)).flatten().unwrap_or(st.pal.rim.0);
     p.stroke(r, radius, if st.pal.edge.is_some() { 2.0 } else { 1.0 }, rim);
 }
 
@@ -1006,7 +1031,7 @@ fn source(st: &State, sh: &Shared, mut ctx: Ctx, w: &What) -> Rect {
     let n = if *w == What::Start { 0.0 } else { 2.0 };
     edge.place(screen, Seat { at: s.at + 5.0 + n * views::bar::SLOT, len: views::bar::SLOT, ..s })
 }
-fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, scroll: f32) -> Result<(u32, u32, Vec<u8>)> {
+fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: (f32, f32), scale: f32, scroll: f32, full: bool) -> Result<(u32, u32, Vec<u8>)> {
     let sh = &gfx.shared;
     let mut ctx = Ctx { apps: 10, monitor: 1, w: screen.0, h: screen.1 };
     let edge = st.cfg.bar.edge;
@@ -1016,8 +1041,12 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
             let panel = open.map(|w| Panel { what: w.clone(), monitor: ctx.monitor, from: source(st, sh, ctx, w) });
             all = overlay::arrange(st, sh, &mut ctx, panel.as_ref(), None);
             beside = panel.map(|p| (overlay::place_of(st, sh, ctx, &p, None), p.what));
-            let far = all.iter().map(|a| a.1).chain(beside.iter().map(|b| b.0)).map(|r| edge.seat(screen, r).far()).fold(90.0, f32::max);
-            edge.turn((edge.turn(screen).0, far + 40.0))
+            if full {
+                screen
+            } else {
+                let far = all.iter().map(|a| a.1).chain(beside.iter().map(|b| b.0)).map(|r| edge.seat(screen, r).far()).fold(90.0, f32::max);
+                edge.turn((edge.turn(screen).0, far + 40.0))
+            }
         }
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
@@ -1028,6 +1057,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
     let px = gfx.offscreen(pw, ph, scale, |p| {
         match st.desktops.get(&ctx.monitor) {
             Some(b) => p.image(b, p.area(), 0.0, 1.0),
+            None if st.cfg.desktop.wall_kind != smooth_core::config::LivingWall::Off => views::wallpaper::draw_live(p, st, p.area()),
             None => p.fill_gradient(p.area(), 0.0, &[(0.0, rgb(0x3a4a7a)), (1.0, rgb(0xb0688c))], true),
         }
         match list.first() {

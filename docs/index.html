@@ -37,7 +37,7 @@
         }
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="./styles.css?v=2" />
+    <link rel="stylesheet" href="./styles.css?v=3" />
   </head>
   <body>
     <div class="clapper-ribbon" aria-hidden="true"></div>
@@ -403,40 +403,41 @@
                 </button>
               </div>
 
-              <h3>All 16 Built-In Mizu Themes</h3>
-              <p class="panel-sub">Included out of the box inside Settings → Appearance:</p>
+              <h3>Explore All 16 Mizu Themes Live</h3>
+              <p class="panel-sub">Hover or click any preset to preview its real Smart Living Wallpaper + glass dock:</p>
               <div class="mizu-themes-list">
-                <span class="mizu-theme-chip">Liquid Light</span>
-                <span class="mizu-theme-chip">Liquid Dark</span>
-                <span class="mizu-theme-chip">Frameless Air</span>
-                <span class="mizu-theme-chip">Aurora Frost</span>
-                <span class="mizu-theme-chip">Sage Spine</span>
-                <span class="mizu-theme-chip">Sunset Ribbons</span>
-                <span class="mizu-theme-chip">Aurora Pills</span>
-                <span class="mizu-theme-chip">Velvet Cards</span>
-                <span class="mizu-theme-chip">Sakura Dew</span>
-                <span class="mizu-theme-chip">Ghibli Sky</span>
-                <span class="mizu-theme-chip">Matcha Milk</span>
-                <span class="mizu-theme-chip">Starlight Chibi</span>
-                <span class="mizu-theme-chip">Dewdrop Moss</span>
-                <span class="mizu-theme-chip">Honeycomb Sun</span>
-                <span class="mizu-theme-chip">Firefly Hollow</span>
-                <span class="mizu-theme-chip">Petal Canopy</span>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="liquid-light">Liquid Light</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="liquid-dark">Liquid Dark</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="frameless-air">Frameless Air</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="aurora-frost">Aurora Frost</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="sage-spine">Sage Spine</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="sunset-ribbons">Sunset Ribbons</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="aurora-pills">Aurora Pills</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="velvet-cards">Velvet Cards</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="sakura-dew">Sakura Dew</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="ghibli-sky">Ghibli Sky</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="matcha-milk">Matcha Milk</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="starlight-chibi">Starlight Chibi</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="dewdrop-moss">Dewdrop Moss</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="honeycomb-sun">Honeycomb Sun</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="firefly-hollow">Firefly Hollow</button>
+                <button type="button" class="mizu-theme-chip" data-mizu-theme="petal-canopy">Petal Canopy</button>
               </div>
             </div>
 
             <div class="panel-card">
               <div class="shot-tabs" role="tablist" aria-label="Mizu Real Screenshots">
-                <button type="button" class="shot-tab active" data-shot="themes">Theme Studio</button>
+                <button type="button" class="shot-tab active" data-shot="themes">Theme Studio (Light)</button>
+                <button type="button" class="shot-tab" data-shot="grid16">All 16 Worlds</button>
                 <button type="button" class="shot-tab" data-shot="bar">Floating Bar</button>
                 <button type="button" class="shot-tab" data-shot="about">Dark Glass</button>
                 <button type="button" class="shot-tab" data-shot="welcome">Welcome</button>
               </div>
               <div class="shot-frame">
-                <img id="showcase-shot" src="./assets/shot-themes.png" alt="Mizu Theme Studio with 16 handcrafted glass and gradient themes" />
+                <img id="showcase-shot" src="./assets/shot-themes.png" alt="Mizu Theme Studio in Liquid Light showing all 16 presets" />
               </div>
               <p class="shot-caption" id="showcase-caption">
-                Real offscreen render: Settings → Appearance showing all 16 Theme Studio presets with instant live hover preview.
+                Real Direct2D render: Settings → Appearance in Liquid Light over its volumetric living wallpaper.
               </p>
             </div>
           </div>
@@ -840,6 +841,6 @@ cargo build --release -p smooth-shell
       </div>
     </footer>
 
-    <script src="./app.js?v=2"></script>
+    <script src="./app.js?v=3"></script>
   </body>
 </html>

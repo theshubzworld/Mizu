@@ -461,11 +461,8 @@ impl Overlay {
         let rim_col = (st.cfg.look.glass == smooth_core::config::Glass::Gradient).then(|| st.cfg.look.gradient.rim_tint(st.pal.dark)).flatten();
         let blur = if matches!(st.cfg.look.glass, smooth_core::config::Glass::Gradient | smooth_core::config::Glass::Live) { st.cfg.look.blur * 40.0 * self.scale } else { 0.0 };
         let rim_boost = if st.cfg.look.tint < 0.30 { 1.45 } else { 1.0 };
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?
-            .with_blur(blur)
-            .with_gradient(gradient)
-            .with_rim_boost(rim_boost)
-            .with_rim_color(rim_col);
+        self.style =
+            GlassStyle::new(&self.gfx, backdrop, self.scale, Self::shadow(st), self.edge.inward(-1.0))?.with_blur(blur).with_gradient(gradient).with_rim_boost(rim_boost).with_rim_color(rim_col);
         self.feel(st)?;
         let mut done = Ok(());
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };

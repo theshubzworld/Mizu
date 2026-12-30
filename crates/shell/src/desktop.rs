@@ -225,7 +225,12 @@ impl DesktopOverlay {
             smooth_core::config::DesktopGlass::Solid => (Some(st.cfg.desktop.glass_fill.clamp(0.05, 1.0)), 1.0),
         };
         let rim_color = (st.cfg.look.glass == smooth_core::config::Glass::Gradient).then(|| st.cfg.look.gradient.rim_tint(st.pal.dark)).flatten();
-        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, (shadow, st.cfg.look.corners / 100.0), (0.0, -1.0))?.with_blur(blur).with_gradient(gradient).with_fill_alpha(fill_alpha).with_rim_boost(rim_boost).with_rim_color(rim_color);
+        self.style = GlassStyle::new(&self.gfx, backdrop, self.scale, (shadow, st.cfg.look.corners / 100.0), (0.0, -1.0))?
+            .with_blur(blur)
+            .with_gradient(gradient)
+            .with_fill_alpha(fill_alpha)
+            .with_rim_boost(rim_boost)
+            .with_rim_color(rim_color);
         self.sync_opacity(st, motion, self.pointer_inside);
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         for (_, s) in &mut self.surfaces {

@@ -36,22 +36,7 @@ choice!(
 );
 choice!(
     /// Code-driven animated living wallpaper mounted behind desktop shelves and widgets.
-    LivingWall {
-        Off,
-        Auto,
-        Aurora,
-        Meadow,
-        Sakura,
-        Horizon,
-        Constellation,
-        Caustics,
-        SakuraSpirit,
-        StarlitSwing,
-        TwilightRooftop,
-        CoastalTrain,
-        KoiPond,
-        MushroomGrove
-    }
+    LivingWall { Off, Auto, Aurora, Meadow, Sakura, Horizon, Constellation, Caustics, SakuraSpirit, StarlitSwing, TwilightRooftop, CoastalTrain, KoiPond, MushroomGrove }
 );
 choice!(
     /// How a Smart Living Wallpaper chooses its live color palette.
