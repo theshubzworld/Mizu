@@ -98,6 +98,7 @@ fn surface_colors(dark_surf: bool, c: &Palette) -> (Color, Color, Color, Color) 
 }
 
 /// Crisp, shadow-free pill badge with guaranteed high contrast on both light and dark glass surfaces.
+#[allow(clippy::too_many_arguments)]
 fn draw_count_badge(ui: &mut Ui, r: Rect, text: &str, size: f32, dot: Color, lit: bool, dark_surf: bool, di_text: Color) {
     let bg = if lit {
         dot.alpha(if dark_surf { 0.30 } else { 0.18 })
@@ -206,7 +207,13 @@ fn rail_dot(t: RailTab, dark_surf: bool, c: &Palette) -> Color {
         RailTab::Apps => acc,
         RailTab::Folders => warn,
         RailTab::Files => good,
-        RailTab::Recent => if dark_surf { rgb(0xc4b5fd) } else { rgb(0x7c3aed) },
+        RailTab::Recent => {
+            if dark_surf {
+                rgb(0xc4b5fd)
+            } else {
+                rgb(0x7c3aed)
+            }
+        }
     }
 }
 
