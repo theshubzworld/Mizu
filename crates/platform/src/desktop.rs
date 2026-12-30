@@ -144,9 +144,7 @@ pub fn move_files_to(files: &[String], dest_dir: &str) -> usize {
         if target == src || target.exists() {
             continue;
         }
-        if std::fs::rename(src, &target).is_ok() {
-            moved += 1;
-        } else if src.is_file() && std::fs::copy(src, &target).is_ok() {
+        if std::fs::rename(src, &target).is_ok() || (src.is_file() && std::fs::copy(src, &target).is_ok()) {
             moved += 1;
         }
     }

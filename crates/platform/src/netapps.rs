@@ -326,7 +326,7 @@ pub fn read_smooth_blocked_apps() -> Vec<String> {
             if res.is_err() || kind != REG_SZ.0 || data_len < 2 {
                 continue;
             }
-            let words: Vec<u16> = data_buf[..data_len as usize].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let words: Vec<u16> = data_buf[..data_len as usize].as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect();
             let text = String::from_utf16_lossy(&words);
             let text = text.trim_end_matches('\0');
             if let Some(app) = parse_smooth_block_rule(text) {
