@@ -51,20 +51,20 @@ Mizu replaces the Windows 11 taskbar, Start menu, Alt+Tab switcher, and quick se
 
 ## 🚀 Quick start
 
-1. Download **[`Mizu-Setup-1.0.3.exe` (2.57 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.3/Mizu-Setup-1.0.3.exe)** for a clean per-user Windows install, or grab standalone **[`mizu.exe` (5.14 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.3/mizu.exe)** from the [latest release](https://github.com/theshubzworld/Mizu/releases/latest).
+1. Download **[`Mizu-Setup-1.0.4.exe` (2.68 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.4/Mizu-Setup-1.0.4.exe)** for a clean per-user Windows install, or grab standalone **[`mizu.exe` (5.17 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.4/mizu.exe)** from the [latest release](https://github.com/theshubzworld/Mizu/releases/latest).
 2. Want a risk-free test first? Run `mizu.exe --try` to launch Mizu beside your normal Windows taskbar without hiding anything or taking any hotkeys.
 3. Open **Settings → Appearance** and hover across the **16 Theme Studio presets** to preview your desktop live.
 
 > **Upgrading from Smooth?** Mizu automatically copies your existing `config.toml`, `setups.json`, `todo.json`, `events.json`, `screen.json`, and `stash.json` from `%LOCALAPPDATA%\Smooth` into `%LOCALAPPDATA%\Mizu` on first launch — without deleting your original folder.
 
 <details>
-<summary>Verify SHA-256 checksums for unsigned v1.0.3 binaries</summary>
+<summary>Verify SHA-256 checksums for unsigned v1.0.4 binaries</summary>
 
-In PowerShell, run `Get-FileHash .\Mizu-Setup-1.0.3.exe -Algorithm SHA256` (or `.\mizu.exe`) and compare against the published hashes below:
+In PowerShell, run `Get-FileHash .\Mizu-Setup-1.0.4.exe -Algorithm SHA256` (or `.\mizu.exe`) and compare against the published hashes below:
 
 ```text
-00eb608a695d93c82468bea154cc34ba2369eadb271e2b8bf3f26adf5bc4437c  Mizu-Setup-1.0.3.exe
-e2f79589f2dcb0098e15ac947cc233f9f2691308753458b2c5a62abceea3cf1d  mizu.exe
+63a4be89b3b040dfb942a043ae3c6ba3cf28caec6334ce2d5363fe13eb7d4dd5  Mizu-Setup-1.0.4.exe
+e6ed921fdf69cfa70d25bd39a24b3121a5eeaab0cfe1f216e177b7c02746aacf  mizu.exe
 ```
 
 Mizu is unsigned open-source software and registers an optional keyboard hook for `Win`, `Alt+Tab`, and `Win+V` shortcuts, which some heuristic scanners flag. Always verify the SHA-256 hash or build directly from source.
@@ -176,8 +176,8 @@ cargo build --release -p smooth-shell
 # Standalone binary: target\release\mizu.exe
 
 # Optional Windows installer:
-makensis /DVERSION=1.0.3 installer\mizu.nsi
-# Setup executable: out\Mizu-Setup-1.0.3.exe
+makensis /DVERSION=1.0.4 installer\mizu.nsi
+# Setup executable: out\Mizu-Setup-1.0.4.exe
 ```
 
 <details>
