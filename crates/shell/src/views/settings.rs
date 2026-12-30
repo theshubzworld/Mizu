@@ -1677,7 +1677,12 @@ fn accent(l: &mut List) {
             l.ui.p.ring(r.cx(), r.cy(), 9.6, 1.0, 1.0, c.faint, c.faint);
         }
         if !letter.is_empty() {
-            l.ui.center(letter, r, 11.0, 600, smooth_core::color::rgb(0x101014));
+            let ink = if col.contrast(smooth_core::color::rgb(0x101014)) >= col.contrast(smooth_core::color::Color::WHITE) {
+                smooth_core::color::rgb(0x101014)
+            } else {
+                smooth_core::color::Color::WHITE
+            };
+            l.ui.center(letter, r, 11.0, 600, ink);
         }
         if *hex == cur {
             l.ui.p.ring(r.cx(), r.cy(), 12.6, 1.8, 1.0, c.text, c.text);
@@ -1992,7 +1997,12 @@ fn gradient_picker(l: &mut List) {
             let (a, b) = g.swatch(st.pal.accent);
             l.ui.p.fill_gradient(sr.center(20.0, 20.0), 10.0, &[(0.0, a), (1.0, b)], true);
             if g == Gradient::Accent {
-                l.ui.center("A", sr, 11.0, 600, smooth_core::color::rgb(0x101014));
+                let ink = if a.contrast(smooth_core::color::rgb(0x101014)) >= a.contrast(smooth_core::color::Color::WHITE) {
+                    smooth_core::color::rgb(0x101014)
+                } else {
+                    smooth_core::color::Color::WHITE
+                };
+                l.ui.center("A", sr, 11.0, 600, ink);
             }
             if g == cur {
                 l.ui.p.ring(sr.cx(), sr.cy(), 12.6, 1.8, 1.0, c.text, c.text);

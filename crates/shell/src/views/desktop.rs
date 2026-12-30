@@ -72,10 +72,48 @@ struct DeskInk {
 
 fn ink(st: &State, c: &smooth_core::color::Palette) -> DeskInk {
     if is_clear(st) {
-        DeskInk { text: rgb(0xffffff), dim: Color::WHITE.alpha(0.90), faint: Color::WHITE.alpha(0.76), track: Color::BLACK.alpha(0.36), shadow: Some(Color::BLACK.alpha(0.80)) }
+        DeskInk { text: rgb(0xffffff), dim: Color::WHITE.alpha(0.90), faint: Color::WHITE.alpha(0.78), track: Color::BLACK.alpha(0.32), shadow: Some(Color::BLACK.alpha(0.42)) }
     } else {
         DeskInk { text: c.text, dim: c.dim, faint: c.faint, track: c.track, shadow: None }
     }
+}
+
+/// High-contrast text color (`#101014` or `#ffffff`) chosen automatically for any solid badge/chip fill.
+fn on_color(bg: Color) -> Color {
+    if bg.contrast(rgb(0x101014)) >= bg.contrast(Color::WHITE) {
+        rgb(0x101014)
+    } else {
+        Color::WHITE
+    }
+}
+
+/// Surface-luminance-aware semantic colors `(accent, good, warn, bad)` so dark-frosted surfaces
+/// (`Dark` themes, `Clear` mode, and `NeonBlade`) always get luminous jewel tones instead of dark light-mode colors.
+fn surface_colors(dark_surf: bool, c: &Palette) -> (Color, Color, Color, Color) {
+    if dark_surf {
+        (smooth_core::color::readable(c.accent), rgb(0x4ade80), rgb(0xfbbf24), rgb(0xf87171))
+    } else {
+        (c.accent, rgb(0x16a34a), rgb(0xb45309), rgb(0xdc2626))
+    }
+}
+
+/// Crisp, shadow-free pill badge with guaranteed high contrast on both light and dark glass surfaces.
+fn draw_count_badge(ui: &mut Ui, r: Rect, text: &str, size: f32, dot: Color, lit: bool, dark_surf: bool, di_text: Color) {
+    let bg = if lit {
+        dot.alpha(if dark_surf { 0.30 } else { 0.18 })
+    } else if dark_surf {
+        Color::WHITE.alpha(0.15)
+    } else {
+        Color::BLACK.alpha(0.09)
+    };
+    let fg = match (dark_surf, lit) {
+        (true, true) => Color::WHITE,
+        (true, false) => rgb(0xe8edf5),
+        (false, true) => di_text,
+        (false, false) => rgb(0x27272e),
+    };
+    ui.p.fill(r, r.h * 0.5, bg);
+    ui.center(text, r, size, 600, fg);
 }
 
 fn d_text(ui: &mut Ui, s: &str, r: Rect, size: f32, weight: u16, col: Color, shadow: Option<Color>) {
@@ -162,12 +200,13 @@ fn rail_glyph(t: RailTab) -> char {
     }
 }
 
-fn rail_dot(t: RailTab, c: &Palette) -> Color {
+fn rail_dot(t: RailTab, dark_surf: bool, c: &Palette) -> Color {
+    let (acc, good, warn, _) = surface_colors(dark_surf, c);
     match t {
-        RailTab::Apps => c.accent,
-        RailTab::Folders => c.warn,
-        RailTab::Files => c.good,
-        RailTab::Recent => rgb(0xa78bfa),
+        RailTab::Apps => acc,
+        RailTab::Folders => warn,
+        RailTab::Files => good,
+        RailTab::Recent => if dark_surf { rgb(0xc4b5fd) } else { rgb(0x7c3aed) },
     }
 }
 
@@ -315,11 +354,20 @@ fn draw_rail_chrome(ui: &mut Ui, a: Rect, rad: f32, style: DesktopShelfStyle, st
     let (sw_a, sw_b) = st.cfg.look.gradient.swatch(c.accent);
     let glow_a = c.accent;
     let glow_b = if sw_b == sw_a { rgb(0xa78bfa) } else { sw_b };
-    let boost = if expanded { 1.0 } else if compact { 0.72 } else { 0.88 };
+    let boost = if expanded {
+        1.0
+    } else if compact {
+        0.72
+    } else {
+        0.88
+    };
 
     if is_clear(st) {
-        ui.p.fill(a.inset(1.0, 1.0), rad, Color::BLACK.alpha(0.36));
+        ui.p.fill(a.inset(1.0, 1.0), rad, Color::BLACK.alpha(0.40));
         ui.p.stroke(a.inset(1.0, 1.0), rad, 0.9, Color::WHITE.alpha(0.24));
+    } else if !c.dark && !matches!(style, DesktopShelfStyle::NeonBlade | DesktopShelfStyle::PaperLantern) {
+        // Gentle frosted veil on light glass so dark wallpaper silhouettes never reduce label legibility.
+        ui.p.fill(a.inset(1.0, 1.0), rad, Color::WHITE.alpha(0.24));
     }
 
     match style {
@@ -469,7 +517,7 @@ pub fn draw_rail(ui: &mut Ui) {
     let expanded = stage == RailStage::Expanded;
     let neon = style == DesktopShelfStyle::NeonBlade;
     let lantern = style == DesktopShelfStyle::PaperLantern;
-    let dark_surf = c.dark || is_clear(st);
+    let dark_surf = neon || (c.dark && !lantern) || (is_clear(st) && !lantern);
     let di = if neon {
         DeskInk { text: rgb(0xf1f5f9), dim: rgb(0xcbd5e1), faint: rgb(0x94a3b8), track: Color::WHITE.alpha(0.14), shadow: None }
     } else if lantern {
@@ -502,7 +550,7 @@ pub fn draw_rail(ui: &mut Ui) {
             let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
             let pending = st.rail_hover == Some(tab);
             let lit = active || pending;
-            let dot = rail_dot(tab, &c);
+            let dot = rail_dot(tab, dark_surf, &c);
             let title = rail_title(tab);
             let count = rail_count(st, tab);
 
@@ -511,14 +559,15 @@ pub fn draw_rail(ui: &mut Ui) {
             } else if dark_surf {
                 Color::WHITE.alpha(0.11)
             } else {
-                Color::WHITE.alpha(0.72)
+                Color::WHITE.alpha(0.76)
             };
             ui.p.fill(tile, 15.0, tile_bg);
             ui.p.stroke(tile, 15.0, if lit { 1.4 } else { 1.0 }, if lit { dot.alpha(0.82) } else { Color::WHITE.alpha(if dark_surf { 0.20 } else { 0.85 }) });
             ui.p.circle(tile.right() - 10.0, tile.y + 10.0, if active { 3.5 } else { 2.8 }, dot);
             if expanded && count > 0 {
                 let cs = count.to_string();
-                d_text(ui, &cs, rect(tile.x + 8.0, tile.y + 4.0, 26.0, 14.0), 10.0, 600, if lit { dot } else { di.faint }, di.shadow);
+                let cw = (ui.p.measure(&cs, 10.0, 600) + 9.0).max(18.0);
+                draw_count_badge(ui, rect(tile.x + 7.0, tile.y + 6.0, cw, 16.0), &cs, 10.0, dot, lit, dark_surf, di.text);
             }
             ui.p.icon(rail_glyph(tab), rect(tile.cx() - 13.0, tile.cy() - 20.0, 26.0, 26.0), 17.5, if lit { dot } else { di.text });
             d_center(ui, title, rect(tile.x + 4.0, tile.cy() + 9.0, tile.w - 8.0, 18.0), 12.0, if lit { 700 } else { 600 }, di.text, di.shadow);
@@ -540,7 +589,13 @@ pub fn draw_rail(ui: &mut Ui) {
         _ if compact => 6.0,
         _ => 10.0,
     };
-    let pad_r = if compact { 6.0 } else if ribbons { 6.0 } else { 9.0 };
+    let pad_r = if compact {
+        6.0
+    } else if ribbons {
+        6.0
+    } else {
+        9.0
+    };
     let mut col = rect(a.x + pad_l, a.y + pad_y, (a.w - pad_l - pad_r).max(1.0), (a.h - pad_y * 2.0).max(1.0));
     let row_h = col.h / RailTab::ALL.len() as f32;
 
@@ -549,7 +604,7 @@ pub fn draw_rail(ui: &mut Ui) {
         let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
         let pending = st.rail_hover == Some(tab);
         let lit = active || pending;
-        let dot = rail_dot(tab, &c);
+        let dot = rail_dot(tab, dark_surf, &c);
         let title = rail_title(tab);
         let count = rail_count(st, tab);
 
@@ -561,7 +616,13 @@ pub fn draw_rail(ui: &mut Ui) {
         } else {
             slot.inset(0.0, 3.0)
         };
-        let pill_rad = if compact { (pill.h / 2.0).min(16.0) } else if style == DesktopShelfStyle::AngleGlow { 10.0 } else { 13.0 };
+        let pill_rad = if compact {
+            (pill.h / 2.0).min(16.0)
+        } else if style == DesktopShelfStyle::AngleGlow {
+            10.0
+        } else {
+            13.0
+        };
 
         if lit {
             let bg = if neon {
@@ -591,7 +652,17 @@ pub fn draw_rail(ui: &mut Ui) {
             // Stage 1 (Compact): Pure icons + subtle status dot — zero text overflow!
             if docked || halo {
                 let disc = pill.center(32.0, 32.0);
-                ui.p.fill(disc, 16.0, if lit { dot.alpha(0.24) } else if dark_surf { Color::WHITE.alpha(0.12) } else { c.card.alpha(0.78) });
+                ui.p.fill(
+                    disc,
+                    16.0,
+                    if lit {
+                        dot.alpha(0.24)
+                    } else if dark_surf {
+                        Color::WHITE.alpha(0.12)
+                    } else {
+                        c.card.alpha(0.78)
+                    },
+                );
                 if halo {
                     ui.p.ring(disc.cx(), disc.cy(), 15.0, 2.0, 1.0, dot, dot);
                 }
@@ -605,7 +676,17 @@ pub fn draw_rail(ui: &mut Ui) {
             let mut inner = pill;
             let disc_slot = inner.cut_left(42.0);
             let disc = disc_slot.center(32.0, 32.0);
-            ui.p.fill(disc, 16.0, if lit { dot.alpha(0.24) } else if dark_surf { Color::WHITE.alpha(0.12) } else { c.card.alpha(0.80) });
+            ui.p.fill(
+                disc,
+                16.0,
+                if lit {
+                    dot.alpha(0.24)
+                } else if dark_surf {
+                    Color::WHITE.alpha(0.12)
+                } else {
+                    c.card.alpha(0.80)
+                },
+            );
             if lit {
                 ui.p.stroke(disc, 16.0, 1.1, dot.alpha(0.65));
             }
@@ -633,8 +714,7 @@ pub fn draw_rail(ui: &mut Ui) {
                 let cs = count.to_string();
                 let cw = (ui.p.measure(&cs, 10.5, 600) + 10.0).max(20.0);
                 let br = inner.cut_right(cw).center(cw, 18.0);
-                ui.p.fill(br, 9.0, if lit { dot.alpha(0.20) } else { di.track });
-                d_center(ui, &cs, br, 10.5, 600, if lit { dot } else { di.faint }, di.shadow);
+                draw_count_badge(ui, br, &cs, 10.5, dot, lit, dark_surf, di.text);
                 inner.cut_right(4.0);
             }
             d_text(ui, title, inner, 13.0, if lit { 600 } else { 500 }, di.text, di.shadow);
@@ -659,8 +739,7 @@ pub fn draw_rail(ui: &mut Ui) {
                     let cs = count.to_string();
                     let cw = (ui.p.measure(&cs, 10.5, 600) + 10.0).max(20.0);
                     let br = inner.cut_right(cw).center(cw, 18.0);
-                    ui.p.fill(br, 9.0, if lit { dot.alpha(0.20) } else { di.track });
-                    d_center(ui, &cs, br, 10.5, 600, if lit { dot } else { di.faint }, di.shadow);
+                    draw_count_badge(ui, br, &cs, 10.5, dot, lit, dark_surf, di.text);
                     inner.cut_right(4.0);
                 }
             } else if ribbons || neon || matches!(style, DesktopShelfStyle::OrigamiFold | DesktopShelfStyle::KoiGlow | DesktopShelfStyle::EdgeNotch | DesktopShelfStyle::PaperLantern) {
@@ -685,12 +764,12 @@ pub fn draw_rail_pill(ui: &mut Ui, tab: RailTab) {
     let active = st.rail_open == Some(tab) || (st.rail_preview && st.rail_hover.is_none() && tab == RailTab::Apps);
     let pending = st.rail_hover == Some(tab);
     let lit = active || pending;
-    let dot = rail_dot(tab, &c);
+    let dark_surf = c.dark || is_clear(st);
+    let dot = rail_dot(tab, dark_surf, &c);
     let title = rail_title(tab);
     let (sw_a, sw_b) = st.cfg.look.gradient.swatch(c.accent);
     let drop_b = if sw_b == sw_a { rgb(0x818cf8) } else { sw_b };
 
-    let dark_surf = c.dark || is_clear(st);
     if droplet {
         // I. Water Droplets — glossy liquid gradient pill on active/hover, soft aqua glass droplet at rest.
         if active {
@@ -721,8 +800,20 @@ pub fn draw_rail_pill(ui: &mut Ui, tab: RailTab) {
     s.role = Role::Toggle(active);
 
     let fg = if droplet && active { Color::WHITE } else { di.text };
-    let ic_col = if droplet && active { Color::WHITE } else if lit { dot } else { di.dim };
-    let dot_col = if droplet && active { Color::WHITE } else if lit || expanded { dot } else { dot.alpha(0.72) };
+    let ic_col = if droplet && active {
+        Color::WHITE
+    } else if lit {
+        dot
+    } else {
+        di.dim
+    };
+    let dot_col = if droplet && active {
+        Color::WHITE
+    } else if lit || expanded {
+        dot
+    } else {
+        dot.alpha(0.72)
+    };
 
     if compact {
         ui.p.icon(rail_glyph(tab), a.center(22.0, 22.0), 16.0, ic_col);
@@ -745,7 +836,9 @@ pub fn draw_rail_pill(ui: &mut Ui, tab: RailTab) {
 pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
     let (st, c) = (ui.st, ui.c);
     let di = ink(st, &c);
-    let dot = rail_dot(tab, &c);
+    let dark_surf = c.dark || is_clear(st);
+    let (acc, _, _, _) = surface_colors(dark_surf, &c);
+    let dot = rail_dot(tab, dark_surf, &c);
     let title = rail_title(tab);
     let count = rail_count(st, tab);
     let full = ui.p.area();
@@ -755,6 +848,9 @@ pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
         ui.p.fill(full.inset(1.0, 1.0), 22.0, Color::BLACK.alpha(0.46));
         ui.p.stroke(full.inset(1.0, 1.0), 22.0, 1.0, Color::WHITE.alpha(0.24));
     } else {
+        if !c.dark {
+            ui.p.fill(full.inset(1.0, 1.0), 22.0, Color::WHITE.alpha(0.22));
+        }
         ui.p.stroke(full.inset(0.8, 0.8), 22.0, 1.0, dot.alpha(if c.dark { 0.24 } else { 0.16 }));
     }
 
@@ -767,13 +863,13 @@ pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
     // Pin-open button on far right.
     let pin_r = row.cut_right(30.0).center(28.0, 28.0);
     if st.rail_pinned {
-        ui.p.fill(pin_r, 9.0, c.accent.alpha(0.20));
+        ui.p.fill(pin_r, 9.0, acc.alpha(0.24));
     }
     let pin_tip = if st.rail_pinned { tr("Unpin drawer") } else { tr("Pin drawer open") };
     let ps = ui.spot(pin_r, pin_tip, 9.0, Act::RailPin);
     ps.tip = Some(pin_tip.into());
     ps.role = Role::Toggle(st.rail_pinned);
-    ui.p.icon(if st.rail_pinned { g::UNPIN } else { g::PIN }, pin_r, 13.0, if st.rail_pinned { c.accent } else { di.dim });
+    ui.p.icon(if st.rail_pinned { g::UNPIN } else { g::PIN }, pin_r, 13.0, if st.rail_pinned { acc } else { di.dim });
     row.cut_right(4.0);
 
     // Sort button for Apps tab.
@@ -790,7 +886,7 @@ pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
             })),
         );
         ss.tip = Some(tip.into());
-        ui.p.icon(g::APPS, sr, 13.0, if by_cat { c.accent } else { di.dim });
+        ui.p.icon(g::APPS, sr, 13.0, if by_cat { acc } else { di.dim });
         row.cut_right(6.0);
     }
 
@@ -801,8 +897,7 @@ pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
     let cs = count.to_string();
     let cw = (ui.p.measure(&cs, 11.5, 600) + 14.0).max(24.0);
     let badge = row.cut_left(cw).center(cw, 20.0);
-    ui.p.fill(badge, 10.0, dot.alpha(0.16));
-    d_center(ui, &cs, badge, 11.5, 600, dot, di.shadow);
+    draw_count_badge(ui, badge, &cs, 11.5, dot, true, dark_surf, di.text);
 
     // Category filter chips row on Apps tab (just like Design 3!).
     if tab == RailTab::Apps {
@@ -817,8 +912,20 @@ pub fn draw_drawer(ui: &mut Ui, tab: RailTab) {
                 }
                 let r = chip_row.cut_left(w);
                 let active = st.rail_cat == cat;
-                let bg = if active { c.accent } else { di.track };
-                let fg = if active { rgb(0x0f121a) } else { di.dim };
+                let bg = if active {
+                    acc
+                } else if dark_surf {
+                    Color::WHITE.alpha(0.13)
+                } else {
+                    Color::BLACK.alpha(0.08)
+                };
+                let fg = if active {
+                    on_color(acc)
+                } else if dark_surf {
+                    Color::WHITE.alpha(0.88)
+                } else {
+                    di.dim
+                };
                 ui.p.fill(r, r.h / 2.0, bg);
                 ui.center(label, r, 11.5, 600, fg);
                 let s = ui.spot(r, label, r.h / 2.0, Act::RailCategory(cat));
@@ -1038,10 +1145,11 @@ pub fn draw_shelf(ui: &mut Ui, k: ShelfKind) {
     }
 
     let mut row = head_hit.inset(10.0, 0.0);
+    let (acc, good, warn, _) = surface_colors(c.dark || is_clear(st), &c);
     let dot_col = match k {
-        ShelfKind::Apps => c.accent,
-        ShelfKind::Folders => c.warn,
-        ShelfKind::Files => c.good,
+        ShelfKind::Apps => acc,
+        ShelfKind::Folders => warn,
+        ShelfKind::Files => good,
     };
     let dot = row.cut_left(10.0);
     ui.p.circle(dot.cx(), dot.cy(), 3.5, dot_col);
@@ -1282,6 +1390,7 @@ pub fn draw_stats(ui: &mut Ui) {
     let disk = st.stats.disks.first().filter(|d| d.total > 0).map_or(0.0, |d| (1.0 - d.free as f32 / d.total as f32).clamp(0.0, 1.0));
     let rows = [(g::CPU, tr("CPU"), cpu), (g::MEMORY, tr("Memory"), mem), (g::DISK, tr("Disk"), disk)];
     let row_h = inner.h / 3.0;
+    let (acc, _, warn, bad) = surface_colors(c.dark || is_clear(st), &c);
     for (glyph, label, frac) in rows {
         let mut r = inner.cut_top(row_h);
         let pct = format!("{}%", (frac * 100.0).round() as u32);
@@ -1295,11 +1404,11 @@ pub fn draw_stats(ui: &mut Ui) {
         let bar = r.inset(6.0, 0.0).center(r.w.saturating_sub_f32(12.0), 6.0);
         ui.p.fill(bar, 3.0, di.track);
         let fill_col = if frac > 0.88 {
-            c.bad
+            bad
         } else if frac > 0.72 {
-            c.warn
+            warn
         } else {
-            c.accent
+            acc
         };
         let fw = (bar.w * frac).max(if frac > 0.01 { 6.0 } else { 0.0 });
         if fw > 0.0 {
@@ -1334,11 +1443,12 @@ pub fn draw_todo(ui: &mut Ui) {
     let mut head = inner.cut_top(if compact { 22.0 } else { 24.0 });
     let hs = ui.spot(head, tr("To do"), 10.0, Act::Open(What::Home));
     hs.alt = Act::Open(What::Menu(Menu::DesktopCard));
+    let dark_surf = c.dark || is_clear(st);
+    let (acc, good, _, _) = surface_colors(dark_surf, &c);
     let cnt = open.len().to_string();
     let cw = ui.p.measure(&cnt, 11.5, 600) + 12.0;
     let badge = head.cut_right(cw).center(cw, 18.0);
-    ui.p.fill(badge, 9.0, if open.is_empty() { c.good.alpha(0.16) } else { c.accent.alpha(0.16) });
-    d_center(ui, &cnt, badge, 11.0, 600, if open.is_empty() { c.good } else { c.accent }, di.shadow);
+    draw_count_badge(ui, badge, &cnt, 11.0, if open.is_empty() { good } else { acc }, true, dark_surf, di.text);
     d_text(ui, tr("To do"), head, 12.5, 600, di.text, di.shadow);
 
     if open.is_empty() {
@@ -1346,7 +1456,7 @@ pub fn draw_todo(ui: &mut Ui) {
         s.alt = Act::Open(What::Menu(Menu::DesktopCard));
         let mut row = inner;
         let ck = row.cut_left(18.0);
-        ui.p.icon(g::CHECK, ck, 12.0, c.good);
+        ui.p.icon(g::CHECK, ck, 12.0, good);
         row.cut_left(4.0);
         d_text(ui, tr("All done"), row, 12.0, 500, di.dim, di.shadow);
         return;
