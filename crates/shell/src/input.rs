@@ -243,11 +243,6 @@ impl App {
             use crate::desktop::EdgeHit;
             self.last = (sx, sy);
             let (x, y) = self.desktops[di].point(sx, sy);
-            if self.st.cfg.desktop.wall_parallax && self.desktops[di].ctx.w > 1.0 && self.desktops[di].ctx.h > 1.0 {
-                let nx = ((x / self.desktops[di].ctx.w) * 2.0 - 1.0).clamp(-1.0, 1.0);
-                let ny = ((y / self.desktops[di].ctx.h) * 2.0 - 1.0).clamp(-1.0, 1.0);
-                self.st.wall_rt.mouse_target = (nx, ny);
-            }
             match &self.grab {
                 Grab::None => {
                     let hit = self.desktops[di].hit(x, y);
@@ -621,9 +616,7 @@ impl App {
             Some(Act::ApplyTheme(_)) => self.theme_preview,
             _ => None,
         };
-        if theme_hover != self.theme_preview {
-            self.preview_theme(theme_hover);
-        }
+        self.queue_theme(theme_hover);
         let shelf_hover = match spot.as_ref().map(|s| &s.act) {
             Some(Act::ApplyShelfStyle(s)) => Some(*s),
             _ => None,
@@ -1286,6 +1279,9 @@ impl App {
             Slide::Blur => self.set(|c| c.look.blur = v.clamp(0.0, 1.0)),
             Slide::DesktopGlassFill => self.set(|c| c.desktop.glass_fill = v.clamp(0.0, 1.0)),
             Slide::DesktopOpacity => self.set(|c| c.desktop.opacity = (0.35 + 0.65 * v).clamp(0.35, 1.0)),
+            Slide::SpringStrength => self.set(|c| c.look.spring_strength = v),
+            Slide::ParallaxDepth => self.set(|c| c.desktop.parallax_depth = v),
+            Slide::WallIntensity => self.set(|c| c.desktop.wall_intensity = v),
             Slide::WallSpeed => self.set(|c| c.desktop.wall_speed = v.clamp(0.0, 1.0)),
             Slide::WallDensity => self.set(|c| c.desktop.wall_density = (0.2 + 0.8 * v).clamp(0.2, 1.0)),
             Slide::CompanionSize => self.set(|c| c.companion.size = (0.65 + 1.35 * v).clamp(0.65, 2.0)),

@@ -851,17 +851,9 @@ impl App {
                 });
             }
             Act::ApplyTheme(preset) => {
-                let was_previewing = self.theme_preview.take().is_some();
-                self.st.rail_preview = self.shelf_preview.is_some();
-                if let Some((look, desktop)) = self.theme_backup.take() {
-                    self.st.cfg.look = look;
-                    self.st.cfg.desktop = desktop;
-                }
-                let before = self.st.cfg.clone();
-                self.set(|c| preset.apply(c));
-                if was_previewing && self.st.cfg == before {
-                    self.look();
-                    self.restyle();
+                self.apply_theme(preset);
+                if let Some(screen) = self.screens.iter_mut().find(|s| s.m.id == at.monitor) {
+                    let _ = screen.with(&self.st, self.motion, at.slot, |cx, s| s.page.confirm_theme(cx, preset));
                 }
             }
             Act::ApplyShelfStyle(style) => {
@@ -881,6 +873,8 @@ impl App {
                 }
             }
             Act::WallTab(tab) => {
+                self.preview_theme(None);
+                self.preview_shelf(None);
                 self.st.wall_tab = tab;
                 self.dirty |= topic::VIEW;
             }

@@ -37,6 +37,47 @@ pub enum Backdrop {
     Solid,
 }
 
+fn gradient(brush: &CompositionLinearGradientBrush, colors: &[Color], diagonal: f32, time: Duration) -> Result<()> {
+    let stops = brush.ColorStops()?;
+    let c = brush.Compositor()?;
+    if stops.Size()? != colors.len() as u32 {
+        stops.Clear()?;
+        brush.SetStartPoint(Vector2::default())?;
+        for (i, color) in colors.iter().enumerate() {
+            stops.Append(&c.CreateColorGradientStopWithOffsetAndColor(i as f32 / (colors.len() - 1) as f32, ui_color(*color))?)?;
+        }
+    } else {
+        for (i, color) in colors.iter().enumerate() {
+            let stop = stops.GetAt(i as u32)?;
+            if time.is_zero() {
+                stop.StopAnimation(h!("Color"))?;
+                stop.SetColor(ui_color(*color))?;
+            } else {
+                let animate = || -> Result<()> {
+                    let key = c.CreateColorKeyFrameAnimation()?;
+                    key.InsertKeyFrameWithEasingFunction(1., ui_color(*color), &ease(&c)?)?;
+                    key.SetDuration(span(time))?;
+                    stop.StartAnimation(h!("Color"), &key)
+                };
+                if animate().is_err() {
+                    stop.SetColor(ui_color(*color))?;
+                }
+            }
+        }
+    }
+    let end = Vector2 { X: diagonal, Y: 1. };
+    if !time.is_zero() {
+        let key = c.CreateVector2KeyFrameAnimation()?;
+        key.InsertKeyFrameWithEasingFunction(1., end, &ease(&c)?)?;
+        key.SetDuration(span(time))?;
+        if brush.StartAnimation(h!("EndPoint"), &key).is_ok() {
+            return Ok(());
+        }
+    }
+    brush.StopAnimation(h!("EndPoint"))?;
+    brush.SetEndPoint(end)
+}
+
 pub struct GlassStyle {
     pub backdrop: Backdrop,
     /// Extra Gaussian blur sigma (physical pixels) applied over `Backdrop::Live`.
@@ -51,6 +92,7 @@ pub struct GlassStyle {
     pub rim_color: Option<Color>,
     /// None at all, if nobody wants one.
     shadow: Option<CompositionNineGridBrush>,
+    strength: f32,
     shadow_reach: f32,
     /// How far it falls, and which way.
     shadow_drop: (f32, f32),
@@ -63,7 +105,7 @@ impl GlassStyle {
         let make = || -> Result<CompositionNineGridBrush> {
             let inset = reach + corner;
             let n = (inset * 2.0) as u32 + 2;
-            let px = shadow_pixels(n, reach, corner, strength);
+            let px = shadow_pixels(n, reach, corner, 1.0);
             let layer = gfx.layer()?;
             layer.paint(n as f32, n as f32, 1.0, |p| p.raw(n, n, &px))?;
             layer.stretch()?;
@@ -74,7 +116,18 @@ impl GlassStyle {
         };
         let shadow = if strength > 0.0 { Some(make()?) } else { None };
         let drop = (reach * 0.18).round();
-        Ok(GlassStyle { backdrop, blur: 0.0, gradient: None, fill_alpha: None, rim_boost: 1.0, rim_color: None, shadow, shadow_reach: reach, shadow_drop: (way.0 * drop, way.1 * drop) })
+        Ok(GlassStyle {
+            backdrop,
+            blur: 0.0,
+            gradient: None,
+            fill_alpha: None,
+            rim_boost: 1.0,
+            rim_color: None,
+            shadow,
+            strength: strength.clamp(0., 1.),
+            shadow_reach: reach,
+            shadow_drop: (way.0 * drop, way.1 * drop),
+        })
     }
     pub fn with_blur(mut self, sigma: f32) -> Self {
         self.blur = sigma.max(0.0);
@@ -149,6 +202,9 @@ pub struct Glass {
     /// Blurs what other glass of the same window shows underneath.
     frost: RefCell<Option<SpriteVisual>>,
     reflection: RefCell<Option<Reflection>>,
+    gradients: RefCell<Option<(CompositionLinearGradientBrush, CompositionLinearGradientBrush)>>,
+    shadow_strength: Cell<f32>,
+    clear: Cell<bool>,
 }
 
 /// The narrow reflection and its softer spill live under the content in the
@@ -252,6 +308,9 @@ impl Glass {
             fade_until: Cell::new(None),
             frost: RefCell::new(None),
             reflection: RefCell::new(None),
+            gradients: RefCell::new(None),
+            shadow_strength: Cell::new(0.0),
+            clear: Cell::new(false),
         })
     }
 
@@ -273,6 +332,12 @@ impl Glass {
     }
 
     pub fn style(&self, s: &GlassStyle, p: &Palette) -> Result<()> {
+        self.transition(s, p, Duration::ZERO)
+    }
+
+    /// Keep the same brush stops alive. A new target starts at the compositor's
+    /// current colour, even when a previous preview is still fading.
+    pub fn transition(&self, s: &GlassStyle, p: &Palette, time: Duration) -> Result<()> {
         if let Some(old) = self.reflection.borrow_mut().take() {
             self.content.Parent()?.Children()?.Remove(&old.visual)?;
         }
@@ -331,29 +396,34 @@ impl Glass {
             self.backdrop.StartAnimation(h!("Offset"), &expr(h!("Vector3(g.px - g.w * g.ax, g.py - g.h * g.ay, 0)"))?)?;
             self.backdrop.StartAnimation(h!("Size"), &expr(h!("Vector2(g.w, g.h)"))?)?;
         }
-        let clear = s.fill_alpha.is_some_and(|a| a <= 0.01);
-        self.backdrop.SetIsVisible(!clear)?;
-        self.tint.SetIsVisible(!clear)?;
-        self.rim.SetIsVisible(!clear)?;
-        self.shadow.SetIsVisible(!clear && s.fill_alpha.is_none_or(|a| a >= 0.08))?;
-
-        let tint = c.CreateLinearGradientBrush()?;
-        tint.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
+        let clear = s.fill_alpha.is_some_and(|a| a <= 0.01) && p.edge.is_none();
+        let was_clear = self.clear.replace(clear);
+        let shadow_strength = if clear || s.fill_alpha.is_some_and(|a| a < 0.08) { 0.0 } else { s.strength };
+        let mut pair = self.gradients.borrow_mut();
+        let fresh = pair.is_none();
+        if fresh {
+            *pair = Some((c.CreateLinearGradientBrush()?, c.CreateLinearGradientBrush()?));
+        }
+        let (tint, rim) = pair.as_ref().unwrap();
+        let time = if fresh || p.edge.is_some() { Duration::ZERO } else { time };
+        if (was_clear != clear || fresh) && !self.bare.get() {
+            let parts: [Visual; 3] = [self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
+            for part in parts {
+                fade(&part, None, if clear { 0.0 } else { 1.0 }, time, Duration::ZERO)?;
+            }
+        }
         let re_alpha = |col: Color, extra: f32| match s.fill_alpha {
             Some(a) => col.alpha((a + extra).clamp(0.0, 0.99)),
             None => col,
         };
-        if let Some([c0, c1, c2]) = s.gradient.filter(|_| p.edge.is_none()) {
-            tint.SetEndPoint(Vector2 { X: 1.0, Y: 1.0 })?;
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(re_alpha(c0, 0.0)))?)?;
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.5, ui_color(re_alpha(c1, 0.03)))?)?;
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(re_alpha(c2, 0.06)))?)?;
+        let (colors, diagonal) = if let Some([a, b, d]) = s.gradient.filter(|_| p.edge.is_none()) {
+            ([re_alpha(a, 0.), re_alpha(b, 0.03), re_alpha(d, 0.06)], 1.)
         } else {
-            tint.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(re_alpha(p.tint.0, 0.0)))?)?;
-            tint.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(re_alpha(p.tint.1, 0.05)))?)?;
-        }
-        self.tint.SetBrush(&tint)?;
+            let (a, b) = (re_alpha(p.tint.0, 0.), re_alpha(p.tint.1, 0.05));
+            ([a, a.mix(b, 0.5), b], 0.)
+        };
+        gradient(tint, &colors, diagonal, time)?;
+        self.tint.SetBrush(tint)?;
 
         let (r0, r1) = match s.rim_color.filter(|_| p.edge.is_none()) {
             Some(col) => {
@@ -366,15 +436,15 @@ impl Glass {
                 (top, bot)
             }
         };
-        let rim = c.CreateLinearGradientBrush()?;
-        rim.SetStartPoint(Vector2 { X: 0.0, Y: 0.0 })?;
-        rim.SetEndPoint(Vector2 { X: 0.0, Y: 1.0 })?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(0.0, ui_color(r0))?)?;
-        rim.ColorStops()?.Append(&c.CreateColorGradientStopWithOffsetAndColor(1.0, ui_color(r1))?)?;
+        gradient(rim, &[r0, r1], 0., time)?;
         let line = self.rim.Shapes()?.GetAt(0)?.cast::<CompositionSpriteShape>()?;
-        line.SetStrokeBrush(&rim)?;
+        line.SetStrokeBrush(rim)?;
         line.SetStrokeThickness(if p.edge.is_some() { 2.0 } else { 1.0 })?;
 
+        self.shadow_strength.set(shadow_strength);
+        if !self.bare.get() {
+            fade(&self.shadow, None, shadow_strength, time, Duration::ZERO)?;
+        }
         let Some(shadow) = &s.shadow else { return self.shadow.SetBrush(None::<&CompositionBrush>) };
         self.shadow.SetBrush(shadow)?;
         let (r, (dx, dy)) = (s.shadow_reach, s.shadow_drop);
@@ -493,10 +563,12 @@ impl Glass {
         if self.bare.replace(on) == on {
             return Ok(());
         }
+        let on = on || self.clear.get();
         if on {
             self.dim_reflection(time)?;
         }
-        let parts: [Visual; 4] = [self.shadow.cast()?, self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
+        fade(&self.shadow, None, if on { 0. } else { self.shadow_strength.get() }, time, Duration::ZERO)?;
+        let parts: [Visual; 3] = [self.backdrop.cast()?, self.tint.cast()?, self.rim.cast()?];
         parts.iter().try_for_each(|v| fade(v, None, if on { 0.0 } else { 1.0 }, time, Duration::ZERO))
     }
     /// It ends where windows begin, so it throws no shadow on them.
@@ -560,13 +632,16 @@ impl Glass {
     }
     /// Fade and scale in from the point nearest its owner.
     pub fn pop_in(&self, from: (f32, f32), time: Duration) -> Result<()> {
+        self.pop_after(from, time, Duration::ZERO)
+    }
+    pub fn pop_after(&self, from: (f32, f32), time: Duration, delay: Duration) -> Result<()> {
         self.show()?;
         if time.is_zero() {
             return Ok(());
         }
         self.root.SetCenterPoint(Vector3 { X: from.0, Y: from.1, Z: 0.0 })?;
-        fade(&self.root, Some(0.0), 1.0, time, Duration::ZERO)?;
-        zoom(&self.root, Some(0.93), 1.0, time)
+        fade(&self.root, Some(0.0), 1.0, time, delay)?;
+        zoom(&self.root, Some(0.93), 1.0, time + delay)
     }
     pub fn pop_out(&self, time: Duration) -> Result<()> {
         if time.is_zero() || !self.visible() {

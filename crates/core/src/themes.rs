@@ -360,6 +360,32 @@ impl ThemePreset {
         }
     }
 
+    pub fn current(cfg: &Config) -> Option<Self> {
+        Self::ALL.iter().copied().find(|preset| preset.matches(cfg))
+    }
+
+    /// Relative tempo, elasticity multiplier and depth of the background.
+    pub fn motion(self) -> (i8, f32, f32) {
+        match self {
+            Self::LiquidLight => (4, 1.08, 0.92),
+            Self::LiquidDark => (-10, 0.81, 0.72),
+            Self::FramelessAir => (13, 0.90, 1.12),
+            Self::AuroraFrost => (-6, 0.86, 1.03),
+            Self::SageSpine => (-7, 0.72, 0.62),
+            Self::SunsetRibbons => (2, 1.04, 1.14),
+            Self::AuroraPills => (10, 1.18, 0.84),
+            Self::VelvetCards => (-9, 0.68, 0.84),
+            Self::SakuraDew => (-5, 0.92, 1.08),
+            Self::GhibliSky => (-3, 0.84, 1.22),
+            Self::MatchaMilk => (-12, 0.64, 0.6),
+            Self::StarlightChibi => (12, 1.30, 1.1),
+            Self::DewdropMoss => (-8, 0.89, 0.82),
+            Self::HoneycombSun => (8, 1.02, 0.87),
+            Self::FireflyHollow => (-4, 0.82, 1.16),
+            Self::PetalCanopy => (-2, 0.98, 1.18),
+        }
+    }
+
     /// Returns `true` when `cfg` currently matches this preset (independent of customized sidebar layout).
     pub fn matches(self, cfg: &Config) -> bool {
         let s = self.spec();
@@ -400,6 +426,7 @@ mod tests {
             let mut cfg = Config::default();
             preset.apply(&mut cfg);
             cfg.repair();
+            assert_eq!(ThemePreset::current(&cfg), Some(preset));
             assert!(preset.matches(&cfg), "{preset:?} did not match after apply + repair");
         }
     }

@@ -8,7 +8,7 @@ use crate::ui::{Ctx, Spot};
 use crate::views::wallpaper::{draw_scene, Scene};
 use crate::views::{self, desktop as vd, topic};
 use crate::win;
-use smooth_compose::glass::fade;
+use smooth_compose::glass::{fade, zoom};
 use smooth_compose::parts::Lens;
 use smooth_compose::{Backdrop, Bitmap, Gfx, GlassStyle, Layer};
 use smooth_core::config::Edge;
@@ -137,7 +137,7 @@ impl DesktopOverlay {
         let want = Self::target_opacity(st, inside);
         if (want - self.applied_opacity).abs() > 0.005 {
             self.applied_opacity = want;
-            let dur = if motion.reduced { Duration::ZERO } else { Duration::from_millis(180) };
+            let dur = if motion.transitioning { motion.theme() } else { motion.content_in() };
             let _ = fade(&self.cards_root, None, want, dur, Duration::ZERO);
         }
     }
@@ -421,6 +421,7 @@ impl DesktopOverlay {
         let cx = Cx { gfx: &self.gfx, st, motion, ctx: self.ctx, scale: self.scale, lens: &self.lens };
         let size = (self.m.w as f32, self.m.h as f32);
         let mut old = std::mem::take(&mut self.surfaces);
+        let mut arrivals = 0;
         for (what, r) in want {
             let live = self.live.as_ref().is_some_and(|(k, _)| k == card_key(&what));
             let matched = old.iter().position(|(w, _)| *w == what || (matches!(w, What::DesktopDrawer(_)) && matches!(what, What::DesktopDrawer(_))));
@@ -437,7 +438,13 @@ impl DesktopOverlay {
                     self.cards_root.Children()?.InsertAtTop(&s.glass.root)?;
                     let p = px(r, self.scale);
                     let pop_from = if matches!(what, What::DesktopDrawer(_)) { (p.x, p.cy()) } else { (p.cx(), p.cy()) };
-                    s.glass.pop_in(pop_from, motion.popover())?;
+                    let delay = if matches!(what, What::DesktopDrawer(_) | What::DesktopRail) {
+                        Duration::ZERO
+                    } else {
+                        arrivals += 1;
+                        motion.stagger(arrivals - 1)
+                    };
+                    s.glass.pop_after(pop_from, motion.popover(), delay)?;
                     self.surfaces.push((what, s));
                 }
             }
@@ -779,10 +786,11 @@ impl DesktopOverlay {
     }
 
     /// Both layers stay below the cards and outside the input mask.
-    pub fn sync_wallpaper(&mut self, st: &State, scene: Scene, motion: Motion, covered: bool) -> Result<()> {
-        let time = if covered || st.saving() || st.pal.edge.is_some() { Duration::ZERO } else { motion.wallpaper() };
+    pub fn sync_wallpaper(&mut self, st: &State, scene: Scene, motion: Motion) -> Result<()> {
+        let time = if st.saving() || st.pal.edge.is_some() { Duration::ZERO } else { motion.wallpaper() };
         let (w, h) = (self.m.w as f32, self.m.h as f32);
-        self.wall_bg.paint(&self.root, &self.gfx, scene, time, |layer| {
+        let depth = if st.cfg.desktop.wall_speed > 0.01 { scene.depth(st) * st.cfg.desktop.wall_intensity } else { 0.0 };
+        self.wall_bg.paint(&self.root, &self.gfx, scene, time, depth, |layer| {
             let bw = (w * 0.62).clamp(480.0, 1440.0).round();
             let bh = (h * 0.62).clamp(270.0, 860.0).round();
             layer.paint(bw, bh, 1.0, |p| draw_scene(p, st, rect(0.0, 0.0, bw, bh), scene))?;
@@ -796,14 +804,14 @@ impl DesktopOverlay {
 #[derive(Default)]
 struct WallpaperLayers {
     live: Option<(Scene, Layer)>,
-    fading: Option<(Layer, Instant)>,
+    fading: Vec<(Layer, Instant)>,
 }
 
 impl WallpaperLayers {
     fn finish(&mut self, root: &ContainerVisual) -> Result<()> {
-        if let Some((layer, _)) = &self.fading {
+        while let Some((layer, _)) = self.fading.last() {
             root.Children()?.Remove(&layer.visual)?;
-            self.fading = None;
+            self.fading.pop();
         }
         Ok(())
     }
@@ -818,35 +826,49 @@ impl WallpaperLayers {
     }
 
     fn tick(&mut self, root: &ContainerVisual, now: Instant) -> Option<Instant> {
-        let end = self.fading.as_ref()?.1;
-        if now < end {
-            return Some(end);
-        }
-        let _ = self.finish(root);
-        None
+        self.fading.retain(|(layer, end)| {
+            if now < *end {
+                return true;
+            }
+            let _ = root.Children().and_then(|c| c.Remove(&layer.visual));
+            false
+        });
+        self.fading.iter().map(|(_, end)| *end).min()
     }
 
-    fn paint(&mut self, root: &ContainerVisual, gfx: &Rc<Gfx>, scene: Scene, time: Duration, draw: impl FnOnce(&Layer) -> Result<()>) -> Result<()> {
-        if time.is_zero() {
+    fn paint(&mut self, root: &ContainerVisual, gfx: &Rc<Gfx>, scene: Scene, time: Duration, depth: f32, draw: impl FnOnce(&Layer) -> Result<()>) -> Result<()> {
+        if time.is_zero() || self.live.as_ref().is_some_and(|(_, layer)| layer.stale()) {
             self.finish(root)?;
         }
-        // If the pointer crosses several presets while the outgoing image
-        // is prominent, repaint underneath it without restarting the fade.
-        let rapid = self.fading.as_ref().is_some_and(|(_, end)| end.saturating_duration_since(Instant::now()) > time * 3 / 4);
         if let Some((current, layer)) = &mut self.live {
-            if *current == scene || time.is_zero() || rapid || layer.stale() {
+            if *current == scene || time.is_zero() || layer.stale() {
+                if time.is_zero() {
+                    layer.visual.SetScale(windows_numerics::Vector3 { X: 1., Y: 1., Z: 1. })?;
+                }
                 draw(layer)?;
                 *current = scene;
                 return Ok(());
             }
         }
-        self.finish(root)?;
+        // Each outgoing frame keeps its original opacity animation. The live
+        // layer stays opaque underneath, even on A -> B -> C interruptions.
+        // Bound texture use for input faster than the normal hover delay.
+        self.tick(root, Instant::now());
+        if self.fading.len() >= 6 {
+            root.Children()?.Remove(&self.fading[0].0.visual)?;
+            self.fading.remove(0);
+        }
         let next = gfx.layer()?;
         draw(&next)?;
+        if self.live.is_some() && depth > 0.0 {
+            let size = next.visual.Size()?;
+            next.visual.SetCenterPoint(windows_numerics::Vector3 { X: size.X * 0.5, Y: size.Y * 0.5, Z: 0. })?;
+            zoom(&next.visual, Some(1.0 + 0.022 * depth), 1.0, time)?;
+        }
         root.Children()?.InsertAtBottom(&next.visual)?;
         if let Some((_, old)) = self.live.replace((scene, next)) {
             if fade(&old.visual, Some(1.0), 0.0, time, Duration::ZERO).is_ok() {
-                self.fading = Some((old, Instant::now() + time));
+                self.fading.push((old, Instant::now() + time));
             } else {
                 root.Children()?.Remove(&old.visual)?;
             }
@@ -957,7 +979,7 @@ mod tests {
         let time = Motion::default().wallpaper();
         let paint = |walls: &mut WallpaperLayers, st: &State, time| {
             let scene = views::wallpaper::scene(st).unwrap();
-            walls.paint(&root, gfx, scene, time, |l| l.paint(360.0, 220.0, 1.0, |p| draw_scene(p, st, p.area(), scene)))
+            walls.paint(&root, gfx, scene, time, scene.depth(st), |l| l.paint(360.0, 220.0, 1.0, |p| draw_scene(p, st, p.area(), scene)))
         };
         st.cfg.desktop.wall_kind = LivingWall::Aurora;
         paint(&mut layers, &st, time)?;
@@ -970,11 +992,14 @@ mod tests {
         for kind in [LivingWall::Sakura, LivingWall::Meadow, LivingWall::Horizon] {
             st.cfg.desktop.wall_kind = kind;
             paint(&mut layers, &st, time)?;
-            assert_eq!(kids.Count()?, 3);
+            assert_eq!(kids.Count()?, 2 + layers.fading.len() as i32);
             assert!(Some(layers.live.as_ref().unwrap().0) == views::wallpaper::scene(&st));
         }
-        let end = layers.fading.as_ref().unwrap().1;
-        assert_eq!(layers.tick(&root, end - Duration::from_millis(1)), Some(end));
+        assert_eq!(layers.fading.len(), 3);
+        assert_eq!(layers.fading[0].0.visual, first);
+        let start = layers.fading[0].1;
+        let end = layers.fading.last().unwrap().1;
+        assert_eq!(layers.tick(&root, start - Duration::from_millis(1)), Some(start));
         assert_eq!(layers.tick(&root, end), None);
         assert_eq!(kids.Count()?, 2);
         st.pal.dark = !st.pal.dark;
@@ -984,7 +1009,7 @@ mod tests {
         assert_eq!(kids.Count()?, 2);
         st.cfg.desktop.wall_kind = LivingWall::Aurora;
         paint(&mut layers, &st, Duration::ZERO)?;
-        assert!(layers.fading.is_none());
+        assert!(layers.fading.is_empty());
         layers.clear(&root)?;
         assert_eq!(kids.Count()?, 1);
         Ok(())

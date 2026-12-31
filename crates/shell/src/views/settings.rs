@@ -368,6 +368,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "look.font",
             "look.animations",
             "look.style",
+            "look.spring_strength",
             "look.speed",
             "look.marquee",
             "look.saving",
@@ -384,6 +385,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "desktop.wall_music",
             "desktop.wall_weather",
             "desktop.wall_parallax",
+            "desktop.parallax_depth",
+            "desktop.wall_intensity",
             "desktop.widgets",
             "desktop.system_widget",
             "desktop.todo_widget",
@@ -680,7 +683,18 @@ fn look(l: &mut List) {
         }
         return;
     }
-    l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
+    l.pick(
+        tr("Motion style"),
+        "",
+        picks!(cfg.look.style, look.style; tr("Instant") => MotionStyle::Instant, tr("Calm") => MotionStyle::Calm, tr("Fluid") => MotionStyle::Fluid, tr("Playful") => MotionStyle::Playful),
+    );
+    if cfg.look.style == MotionStyle::Instant {
+        return;
+    }
+    if cfg.look.style != MotionStyle::Calm {
+        let v = cfg.look.spring_strength;
+        l.amount(tr("Spring strength"), &smooth_core::i18n::percent((100.0 * v).round() as u8), v, Slide::SpringStrength);
+    }
     l.pick(tr("Speed"), "", picks!(cfg.look.speed, look.speed; tr("Relaxed") => MotionSpeed::Relaxed, tr("Normal") => MotionSpeed::Normal, tr("Snappy") => MotionSpeed::Snappy));
     l.toggle(tr("Scroll long titles"), "", cfg.look.marquee, |c| c.look.marquee ^= true);
 }
@@ -1010,7 +1024,7 @@ fn apps(l: &mut List) {
         let v = (cfg.bar.growth - Bar::GROWTH_MIN) / (Bar::GROWTH_MAX - Bar::GROWTH_MIN);
         l.amount(tr("How much they grow"), &smooth_core::i18n::percent((cfg.bar.growth * 100.0).round() as u8), v, Slide::Growth);
     }
-    if cfg.look.style == MotionStyle::Springy {
+    if matches!(cfg.look.style, MotionStyle::Fluid | MotionStyle::Playful) {
         l.toggle(tr("Let icons hop"), tr("On a click, while an app starts and when it wants attention"), cfg.bar.hop, |c| c.bar.hop ^= true);
     }
     l.toggle(tr("Round off square icons"), "", cfg.bar.round_icons, |c| c.bar.round_icons ^= true);
@@ -1446,6 +1460,8 @@ fn desktop(l: &mut List) {
             let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
             l.ui.slider(r, cfg.desktop.wall_speed, None, tr("Motion speed"), Slide::WallSpeed);
         }
+        let intensity = cfg.desktop.wall_intensity;
+        l.amount(tr("Motion intensity"), &smooth_core::i18n::percent((100.0 * intensity).round() as u8), intensity, Slide::WallIntensity);
         if let Some(q) = l.row(tr("Scene density"), tr("Minimal calm or lush details"), 230.0) {
             let r = rect(q.right() - 220.0, q.cy() - 15.0, 220.0, 30.0);
             l.ui.slider(r, (cfg.desktop.wall_density - 0.2) / 0.8, None, tr("Scene density"), Slide::WallDensity);
@@ -1461,6 +1477,10 @@ fn desktop(l: &mut List) {
         );
         l.toggle(tr("Live weather sync"), tr("Adds gentle rain, snow, or sunlit glow from your city weather"), cfg.desktop.wall_weather, |c| c.desktop.wall_weather ^= true);
         l.toggle(tr("Mouse parallax"), tr("Subtle 3D depth shift as your cursor moves across the desktop"), cfg.desktop.wall_parallax, |c| c.desktop.wall_parallax ^= true);
+        if cfg.desktop.wall_parallax {
+            let depth = cfg.desktop.parallax_depth;
+            l.amount(tr("Parallax depth"), &smooth_core::i18n::percent((100.0 * depth).round() as u8), depth, Slide::ParallaxDepth);
+        }
     }
     l.section(tr("Desktop"));
     l.toggle(tr("Glass shelves"), tr("Replaces desktop icons with collapsible glass shelves"), cfg.desktop.shelves, |c| c.desktop.shelves ^= true);
@@ -1703,7 +1723,6 @@ fn short_url(u: &str) -> String {
 }
 
 pub(crate) fn draw_theme_card(ui: &mut Ui, preset: smooth_core::themes::ThemePreset, r: Rect) {
-    use smooth_core::color::Color;
     let c = ui.c;
     let spec = preset.spec();
     let active = preset.matches(&ui.st.cfg);
@@ -1711,152 +1730,166 @@ pub(crate) fn draw_theme_card(ui: &mut Ui, preset: smooth_core::themes::ThemePre
     ui.p.fill(r, 14.0, card_bg);
     let mut inner = r.inset(6.0, 6.0);
     let preview = inner.cut_top(42.0);
-    ui.p.fill_gradient(preview, 9.0, &[(0.0, spec.swatch[0]), (1.0, spec.swatch[1])], true);
+    let key = ui.animate_controls.then(|| format!("theme-{preset:?}"));
+    if let Some(key) = &key {
+        if active {
+            ui.p.radial_glow(preview.cx(), preview.cy(), preview.w * 0.54, preview.h * 0.68, spec.accent_swatch.alpha(0.48));
+        }
+        ui.out.sprites.push(Sprite { key: key.clone(), r: preview, draw: Drawn::Theme(preset), badge: None, magnify: false });
+    } else {
+        theme_miniature(ui.p, preset, preview);
+        ui.p.circle(preview.cx(), preview.bottom() - 5.75, 1.8, spec.accent_swatch);
+    }
+    inner.cut_top(3.0);
+    ui.center(spec.name, inner, 11.5, if active { 600 } else { 500 }, c.text);
+    let s = ui.spot(r, spec.name, 14.0, Act::ApplyTheme(preset));
+    s.pic = key;
+    s.role = Role::Radio(active);
+}
+
+pub(crate) fn theme_miniature(p: &smooth_compose::Painter, preset: smooth_core::themes::ThemePreset, preview: Rect) {
+    use smooth_core::color::Color;
+    let spec = preset.spec();
+    p.fill_gradient(preview, 9.0, &[(0.0, spec.swatch[0]), (1.0, spec.swatch[1])], true);
     let glass_col = if spec.dark { Color::WHITE.alpha(0.18) } else { Color::WHITE.alpha(0.68) };
     match spec.shelf_style {
         Some(DesktopShelfStyle::LiquidWave) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0), 5.0, glass_col);
-            ui.p.quad((preview.x + 6.5, preview.y + 7.0), (preview.x + 9.5, preview.y + 13.0), (preview.x + 6.5, preview.y + 17.0), 1.8, spec.accent_swatch);
-            ui.p.quad((preview.x + 6.5, preview.y + 17.0), (preview.x + 4.5, preview.y + 22.0), (preview.x + 7.0, preview.y + 27.0), 1.8, spec.accent_swatch.alpha(0.75));
-            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
-            ui.p.circle(preview.x + 36.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+            p.fill(rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0), 5.0, glass_col);
+            p.quad((preview.x + 6.5, preview.y + 7.0), (preview.x + 9.5, preview.y + 13.0), (preview.x + 6.5, preview.y + 17.0), 1.8, spec.accent_swatch);
+            p.quad((preview.x + 6.5, preview.y + 17.0), (preview.x + 4.5, preview.y + 22.0), (preview.x + 7.0, preview.y + 27.0), 1.8, spec.accent_swatch.alpha(0.75));
+            p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.circle(preview.x + 36.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
         }
         Some(DesktopShelfStyle::AuroraGlass) => {
-            ui.p.fill_gradient(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, &[(0.0, spec.accent_swatch.alpha(0.62)), (1.0, glass_col)], true);
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.fill_gradient(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, &[(0.0, spec.accent_swatch.alpha(0.62)), (1.0, glass_col)], true);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
         }
         Some(DesktopShelfStyle::AngleGlow) => {
             let r = rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0);
-            ui.p.fill(r, 3.5, glass_col);
-            ui.p.stroke(r, 3.5, 1.1, spec.accent_swatch);
-            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.0, glass_col);
-            ui.p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.fill(r, 3.5, glass_col);
+            p.stroke(r, 3.5, 1.1, spec.accent_swatch);
+            p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.0, glass_col);
+            p.circle(preview.x + 28.0, preview.y + 13.0, 2.2, spec.accent_swatch);
         }
         Some(DesktopShelfStyle::Bracket) => {
             let r = rect(preview.x + 4.0, preview.y + 5.0, 14.0, 24.0);
-            ui.p.fill(r, 3.5, glass_col);
-            ui.p.line(r.x + 1.5, r.y + 2.0, r.x + 1.5, r.bottom() - 2.0, 1.8, spec.accent_swatch);
-            ui.p.line(r.x + 1.5, r.y + 2.0, r.x + 9.0, r.y + 2.0, 1.5, spec.accent_swatch);
-            ui.p.line(r.x + 1.5, r.bottom() - 2.0, r.x + 9.0, r.bottom() - 2.0, 1.5, spec.accent_swatch);
-            ui.p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.5, glass_col);
+            p.fill(r, 3.5, glass_col);
+            p.line(r.x + 1.5, r.y + 2.0, r.x + 1.5, r.bottom() - 2.0, 1.8, spec.accent_swatch);
+            p.line(r.x + 1.5, r.y + 2.0, r.x + 9.0, r.y + 2.0, 1.5, spec.accent_swatch);
+            p.line(r.x + 1.5, r.bottom() - 2.0, r.x + 9.0, r.bottom() - 2.0, 1.5, spec.accent_swatch);
+            p.fill(rect(preview.x + 21.0, preview.y + 5.0, 23.0, 24.0), 4.5, glass_col);
         }
         Some(DesktopShelfStyle::Spine) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 6.0, 12.0, 22.0), 4.0, glass_col);
-            ui.p.fill(rect(preview.x + 5.5, preview.y + 8.5, 2.0, 17.0), 1.0, spec.accent_swatch);
-            ui.p.fill(rect(preview.x + 19.0, preview.y + 5.0, 24.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 26.0, preview.y + 13.0, 2.2, spec.accent_swatch);
-            ui.p.circle(preview.x + 35.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+            p.fill(rect(preview.x + 4.0, preview.y + 6.0, 12.0, 22.0), 4.0, glass_col);
+            p.fill(rect(preview.x + 5.5, preview.y + 8.5, 2.0, 17.0), 1.0, spec.accent_swatch);
+            p.fill(rect(preview.x + 19.0, preview.y + 5.0, 24.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 26.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.circle(preview.x + 35.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
         }
         Some(DesktopShelfStyle::Ribbons) => {
             for dy in [6.0, 13.0, 20.0] {
-                ui.p.fill(rect(preview.x, preview.y + dy, 13.0, 5.2), 2.5, if dy == 6.0 { spec.accent_swatch.alpha(0.75) } else { glass_col });
+                p.fill(rect(preview.x, preview.y + dy, 13.0, 5.2), 2.5, if dy == 6.0 { spec.accent_swatch.alpha(0.75) } else { glass_col });
             }
-            ui.p.fill(rect(preview.x + 16.0, preview.y + 5.0, 25.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 23.0, preview.y + 13.0, 2.2, spec.accent_swatch);
-            ui.p.circle(preview.x + 32.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+            p.fill(rect(preview.x + 16.0, preview.y + 5.0, 25.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 23.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.circle(preview.x + 32.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
         }
         Some(DesktopShelfStyle::Pills) => {
             for dy in [5.5, 13.0, 20.5] {
                 let x = preview.x + if dy == 5.5 { 6.0 } else { 4.0 };
-                ui.p.fill(rect(x, preview.y + dy, 13.0, 5.5), 2.75, glass_col);
+                p.fill(rect(x, preview.y + dy, 13.0, 5.5), 2.75, glass_col);
                 if dy == 5.5 {
-                    ui.p.stroke(rect(x, preview.y + dy, 13.0, 5.5), 2.75, 0.9, spec.accent_swatch);
+                    p.stroke(rect(x, preview.y + dy, 13.0, 5.5), 2.75, 0.9, spec.accent_swatch);
                 }
             }
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
-            ui.p.circle(preview.x + 37.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.circle(preview.x + 37.0, preview.y + 13.0, 2.2, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
         }
         Some(DesktopShelfStyle::Docked) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 10.0, 24.0), 5.0, glass_col);
+            p.fill(rect(preview.x + 4.0, preview.y + 5.0, 10.0, 24.0), 5.0, glass_col);
             for dy in [9.5, 16.5, 23.5] {
-                ui.p.circle(preview.x + 9.0, preview.y + dy, 2.4, if dy == 9.5 { spec.accent_swatch } else { Color::WHITE.alpha(0.75) });
+                p.circle(preview.x + 9.0, preview.y + dy, 2.4, if dy == 9.5 { spec.accent_swatch } else { Color::WHITE.alpha(0.75) });
             }
-            ui.p.fill(rect(preview.x + 17.0, preview.y + 5.0, 25.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 24.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.fill(rect(preview.x + 17.0, preview.y + 5.0, 25.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 24.0, preview.y + 13.0, 2.2, spec.accent_swatch);
         }
         Some(DesktopShelfStyle::WaterDroplets) => {
             for dy in [5.5, 13.0, 20.5] {
                 let x = preview.x + if dy == 5.5 { 6.5 } else { 4.0 };
                 let r = rect(x, preview.y + dy, 13.5, 5.5);
                 if dy == 5.5 {
-                    ui.p.fill_gradient(r, 2.75, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, spec.accent_swatch)], true);
+                    p.fill_gradient(r, 2.75, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, spec.accent_swatch)], true);
                 } else {
-                    ui.p.fill(r, 2.75, glass_col);
+                    p.fill(r, 2.75, glass_col);
                 }
             }
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
-            ui.p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            p.circle(preview.x + 29.0, preview.y + 13.0, 2.2, spec.accent_swatch);
         }
         Some(DesktopShelfStyle::OrigamiFold) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 4.0, glass_col);
-            ui.p.fill_gradient(
+            p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 4.0, glass_col);
+            p.fill_gradient(
                 rect(preview.x + 4.0, preview.y + 5.0, 4.0, 24.0),
                 2.0,
                 &[(0.0, smooth_core::color::rgb(0x0ea5e9)), (0.5, smooth_core::color::rgb(0x7c3aed)), (1.0, smooth_core::color::rgb(0xf43f5e))],
                 false,
             );
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::KoiGlow) => {
             let r = rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0);
-            ui.p.fill_gradient(r, 5.0, &[(0.0, smooth_core::color::rgb(0x38bdf8).alpha(0.60)), (1.0, smooth_core::color::rgb(0xfb7185).alpha(0.55))], false);
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.fill_gradient(r, 5.0, &[(0.0, smooth_core::color::rgb(0x38bdf8).alpha(0.60)), (1.0, smooth_core::color::rgb(0xfb7185).alpha(0.55))], false);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::BentoGrid) => {
             for (dx, dy, lit) in [(4.0, 5.0, true), (13.0, 5.0, false), (4.0, 17.0, false), (13.0, 17.0, false)] {
                 let t = rect(preview.x + dx, preview.y + dy, 7.5, 10.0);
-                ui.p.fill(t, 2.5, if lit { spec.accent_swatch.alpha(0.50) } else { glass_col });
+                p.fill(t, 2.5, if lit { spec.accent_swatch.alpha(0.50) } else { glass_col });
             }
-            ui.p.fill(rect(preview.x + 23.0, preview.y + 5.0, 21.0, 24.0), 5.0, glass_col);
+            p.fill(rect(preview.x + 23.0, preview.y + 5.0, 21.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::EdgeNotch) => {
-            ui.p.fill(rect(preview.x, preview.y + 5.0, 16.0, 24.0), 6.0, glass_col);
-            ui.p.fill(rect(preview.x, preview.y + 5.0, 2.4, 24.0), 0.0, spec.accent_swatch);
-            ui.p.fill(rect(preview.x + 19.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
+            p.fill(rect(preview.x, preview.y + 5.0, 16.0, 24.0), 6.0, glass_col);
+            p.fill(rect(preview.x, preview.y + 5.0, 2.4, 24.0), 0.0, spec.accent_swatch);
+            p.fill(rect(preview.x + 19.0, preview.y + 5.0, 23.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::HaloRings) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 6.0, glass_col);
+            p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 6.0, glass_col);
             for (dy, col) in [(10.0, spec.accent_swatch), (17.0, smooth_core::color::rgb(0xf59e0b)), (24.0, smooth_core::color::rgb(0x10b981))] {
-                ui.p.ring(preview.x + 11.5, preview.y + dy, 2.5, 1.0, 1.0, col, col);
+                p.ring(preview.x + 11.5, preview.y + dy, 2.5, 1.0, 1.0, col, col);
             }
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::PaperLantern) => {
             let r = rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0);
-            ui.p.fill(r, 5.0, smooth_core::color::rgb(0xfff7e6).alpha(0.85));
-            ui.p.stroke(r, 5.0, 1.0, smooth_core::color::rgb(0xea580c).alpha(0.65));
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.fill(r, 5.0, smooth_core::color::rgb(0xfff7e6).alpha(0.85));
+            p.stroke(r, 5.0, 1.0, smooth_core::color::rgb(0xea580c).alpha(0.65));
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         Some(DesktopShelfStyle::NeonBlade) => {
-            ui.p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, smooth_core::color::rgb(0x101422).alpha(0.92));
+            p.fill(rect(preview.x + 4.0, preview.y + 5.0, 15.0, 24.0), 5.0, smooth_core::color::rgb(0x101422).alpha(0.92));
             let b = rect(preview.x + 6.0, preview.y + 7.5, 2.0, 19.0);
-            ui.p.fill_gradient(b, 1.0, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, smooth_core::color::rgb(0xfb7185))], false);
-            ui.p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
+            p.fill_gradient(b, 1.0, &[(0.0, smooth_core::color::rgb(0x38bdf8)), (1.0, smooth_core::color::rgb(0xfb7185))], false);
+            p.fill(rect(preview.x + 22.0, preview.y + 5.0, 22.0, 24.0), 5.0, glass_col);
         }
         _ => {
             let shelf = rect(preview.x + 5.0, preview.y + 5.0, 28.0, 24.0);
             if spec.desktop_glass == DesktopGlass::Clear {
-                ui.p.stroke(shelf, 4.0, 0.8, glass_col);
+                p.stroke(shelf, 4.0, 0.8, glass_col);
             } else {
-                ui.p.fill(shelf, 4.0, glass_col);
+                p.fill(shelf, 4.0, glass_col);
             }
-            ui.p.circle(shelf.x + 8.0, shelf.y + 9.0, 2.3, spec.accent_swatch);
-            ui.p.circle(shelf.x + 17.0, shelf.y + 9.0, 2.3, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
-            ui.p.circle(shelf.x + 8.0, shelf.y + 17.0, 2.3, if spec.dark { Color::WHITE.alpha(0.45) } else { Color::BLACK.alpha(0.25) });
+            p.circle(shelf.x + 8.0, shelf.y + 9.0, 2.3, spec.accent_swatch);
+            p.circle(shelf.x + 17.0, shelf.y + 9.0, 2.3, if spec.dark { Color::WHITE.alpha(0.65) } else { Color::BLACK.alpha(0.35) });
+            p.circle(shelf.x + 8.0, shelf.y + 17.0, 2.3, if spec.dark { Color::WHITE.alpha(0.45) } else { Color::BLACK.alpha(0.25) });
         }
     }
-    ui.p.fill(rect(preview.right() - 26.0, preview.y + 5.0, 21.0, 11.0), 4.0, glass_col);
+    p.fill(rect(preview.right() - 26.0, preview.y + 5.0, 21.0, 11.0), 4.0, glass_col);
     let dock = rect(preview.cx() - 20.0, preview.bottom() - 8.5, 40.0, 5.5);
-    ui.p.fill(dock, 2.75, glass_col);
-    ui.p.circle(dock.cx(), dock.cy(), 1.8, spec.accent_swatch);
-
-    inner.cut_top(3.0);
-    ui.center(spec.name, inner, 11.5, if active { 600 } else { 500 }, c.text);
-    let s = ui.spot(r, spec.name, 14.0, Act::ApplyTheme(preset));
-    s.role = Role::Radio(active);
+    p.fill(dock, 2.75, glass_col);
 }
 
 fn theme_studio(l: &mut List) {

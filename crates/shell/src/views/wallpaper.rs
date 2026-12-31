@@ -66,7 +66,15 @@ impl WallRuntime {
 pub fn step_state(st: &mut State, dt: f32) {
     let focus = st.cfg.alerts.do_not_disturb || st.timer.as_ref().is_some_and(|t| t.focus && t.paused.is_none());
     let playing = st.track.as_ref().is_some_and(|t| t.playing);
-    st.wall_rt.step(dt, st.cfg.desktop.wall_speed, st.cfg.desktop.wall_music, st.cfg.desktop.wall_parallax, focus, playing, st.levels);
+    let cfg = &st.cfg.desktop;
+    if cfg.wall_intensity <= 0.0 || cfg.wall_speed <= 0.01 {
+        return;
+    }
+    let tempo = ThemePreset::current(&st.cfg).map_or(1.0, |theme| 1.0 + theme.motion().0 as f32 * 0.01);
+    // Scale the clock increment, never its absolute phase, when moving a slider.
+    let before = st.wall_rt.clock;
+    st.wall_rt.step(dt, cfg.wall_speed, cfg.wall_music, cfg.wall_parallax, focus, playing, st.levels);
+    st.wall_rt.clock = before + (st.wall_rt.clock - before) * tempo * cfg.wall_intensity;
 }
 
 /// Resolved concrete wallpaper kind (`Auto` maps to the active theme's curated world).
@@ -192,10 +200,20 @@ pub(super) struct DrawCtx {
 /// A new world or palette starts a transition. Audio, time in the animation
 /// and pointer movement only repaint the current layer.
 #[derive(Clone, Copy, PartialEq)]
-pub struct Scene(LivingWall, WallPalette);
+pub struct Scene(LivingWall, WallPalette, Option<ThemePreset>);
+
+impl Scene {
+    pub fn depth(self, st: &State) -> f32 {
+        let cfg = &st.cfg.desktop;
+        if !cfg.wall_parallax {
+            return 0.0;
+        }
+        cfg.parallax_depth * self.2.map_or(1.0, |theme| theme.motion().2)
+    }
+}
 
 pub fn scene(st: &State) -> Option<Scene> {
-    Some(Scene(resolve_kind(st)?, resolve_palette(st)))
+    Some(Scene(resolve_kind(st)?, resolve_palette(st), ThemePreset::current(&st.cfg)))
 }
 
 pub fn draw_live(p: &mut Painter, st: &State, area: Rect) {
@@ -204,18 +222,70 @@ pub fn draw_live(p: &mut Painter, st: &State, area: Rect) {
     }
 }
 
-pub fn draw_scene(p: &mut Painter, st: &State, area: Rect, Scene(kind, pal): Scene) {
+pub fn draw_scene(p: &mut Painter, st: &State, area: Rect, scene: Scene) {
+    let Scene(kind, pal, theme) = scene;
+    let intensity = if st.reduced_motion() || st.cfg.desktop.wall_speed <= 0.01 { 0.0 } else { st.cfg.desktop.wall_intensity };
+    let depth = if intensity > 0.0 { scene.depth(st) } else { 0.0 };
     let d = DrawCtx {
         t: st.wall_rt.clock,
         density: st.cfg.desktop.wall_density.clamp(0.2, 1.0),
-        energy: st.wall_rt.energy,
-        bands: st.wall_rt.bands,
-        mouse: st.wall_rt.mouse,
+        energy: st.wall_rt.energy * intensity,
+        bands: st.wall_rt.bands.map(|v| v * intensity),
+        mouse: (st.wall_rt.mouse.0 * depth, st.wall_rt.mouse.1 * depth),
         pal,
         sky: st.cfg.desktop.wall_weather.then(|| st.weather.as_ref().map(|w| (w.sky, w.day))).flatten(),
         preview: false,
     };
     draw_world(p, kind, area, &d);
+    if st.cfg.desktop.wall_kind == LivingWall::Auto {
+        if let Some(theme) = theme {
+            draw_accents(p, area, &d, theme);
+        }
+    }
+}
+
+/// Small details distinguish presets sharing a world. Explicit wallpaper
+/// choices always retain their own artwork.
+fn draw_accents(p: &Painter, a: Rect, d: &DrawCtx, theme: ThemePreset) {
+    let t = d.t;
+    let unit = a.h / 720.0;
+    match theme {
+        ThemePreset::HoneycombSun => {
+            let r = 18.0 * unit;
+            for i in 0..12 {
+                let col = i % 4;
+                let x = a.x + a.w * 0.74 + (col as f32 - 1.5) * r * 1.5;
+                let y = a.y + a.h * 0.23 + (i as f32 / 4.0).floor() * r * 1.732 + (col % 2) as f32 * r * 0.866;
+                let pulse = (t * 1.35 - i as f32 * 0.48).cos().max(0.0).powi(4);
+                let point = |j: f32| (x + r * (j * TAU / 6.0).cos(), y + r * (j * TAU / 6.0).sin());
+                let color = rgb(0xffdf86);
+                p.radial_glow(x, y, r, r, color.alpha(0.26 * pulse));
+                for j in 0..6 {
+                    let (x0, y0) = point(j as f32);
+                    let (x1, y1) = point(j as f32 + 1.0);
+                    p.line(x0, y0, x1, y1, unit, color.alpha(0.08 + 0.26 * pulse));
+                }
+            }
+        }
+        ThemePreset::PetalCanopy => {
+            for i in 0..20 {
+                let layer = 0.5 + hash(i * 7 + 3);
+                let phase = t * layer + i as f32;
+                let x = a.x + a.w * (hash(i * 9 + 1) + phase.sin() * 0.026 + d.mouse.0 * 0.035 * layer);
+                let y = a.y + a.h * ((hash(i * 13 + 8) + phase * 0.045).rem_euclid(1.12) - 0.06);
+                let r = 4.0 * unit * layer;
+                p.ellipse(x, y, r, r * (0.15 + 0.48 * phase.cos().abs()), rgb(0xffc5d6).alpha(0.52));
+            }
+        }
+        ThemePreset::SakuraDew | ThemePreset::DewdropMoss => {
+            for i in 0..3 {
+                let q = (t * 0.28 + i as f32 / 3.0).fract();
+                let r = q * 75.0 * unit;
+                p.ellipse_stroke(a.x + a.w * (0.32 + i as f32 * 0.19), a.y + a.h * (0.86 - 0.04 * i as f32), r, r * 0.22, unit, Color::WHITE.alpha(0.23 * (PI * q).sin()));
+            }
+        }
+        _ => {}
+    }
 }
 
 /// Paint a crisp miniature preview card for Settings → Appearance → Smart wallpapers.
@@ -834,6 +904,50 @@ mod tests {
             assert_ne!(resolved, Some(LivingWall::Off));
             assert_ne!(resolved, Some(LivingWall::Auto));
         }
+    }
+
+    #[test]
+    fn auto_scenes_draw_opaque_frames_and_respond_to_time() {
+        let easel = crate::ui::tests::Easel::new();
+        let mut st = crate::ui::tests::state();
+        st.cfg.desktop.wall_kind = LivingWall::Auto;
+        let frame = |st: &State| easel.gfx.offscreen(320, 180, 0.5, |p| draw_live(p, st, p.area())).unwrap();
+        for theme in ThemePreset::ALL {
+            theme.apply(&mut st.cfg);
+            st.colour(theme.spec().dark, theme.spec().accent_swatch);
+            let before = frame(&st);
+            assert!(before.chunks_exact(4).all(|pixel| pixel[3] == 255), "{theme:?}");
+            st.wall_rt.clock += 0.4;
+            assert!(before != frame(&st), "{theme:?}");
+        }
+    }
+
+    #[test]
+    fn wallpaper_sliders_change_depth_and_rate_without_changing_phase() {
+        let mut st = crate::ui::tests::state();
+        ThemePreset::GhibliSky.apply(&mut st.cfg);
+        st.cfg.desktop.wall_kind = LivingWall::Auto;
+        st.cfg.desktop.wall_speed = 0.65;
+        st.cfg.desktop.wall_parallax = true;
+        st.cfg.desktop.parallax_depth = 1.0;
+        let scene = scene(&st).unwrap();
+        let full = scene.depth(&st);
+        assert_eq!(full, ThemePreset::GhibliSky.motion().2);
+        st.cfg.desktop.parallax_depth = 0.5;
+        assert_eq!(scene.depth(&st), full * 0.5);
+        st.cfg.desktop.wall_parallax = false;
+        assert_eq!(scene.depth(&st), 0.0);
+        st.cfg.desktop.wall_intensity = 1.0;
+        let start = st.wall_rt.clock;
+        step_state(&mut st, 0.04);
+        let step = st.wall_rt.clock - start;
+        st.cfg.desktop.wall_intensity = 0.5;
+        step_state(&mut st, 0.04);
+        assert!((st.wall_rt.clock - start - 1.5 * step).abs() < 0.00001);
+        let stopped = st.wall_rt.clock;
+        st.cfg.desktop.wall_intensity = 0.0;
+        step_state(&mut st, 0.04);
+        assert_eq!(st.wall_rt.clock, stopped);
     }
 
     #[test]

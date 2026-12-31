@@ -286,7 +286,7 @@ impl Body {
                 let was = old.remove(&s.key);
                 let fresh = was.is_none();
                 let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
-                let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
+                let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w || live.sprite.r.h != s.r.h;
                 if live.pic.is_none() {
                     let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                     holder.Children()?.InsertAtTop(&l.visual)?;
@@ -306,6 +306,17 @@ impl Body {
                 }
                 if fresh {
                     l.visual.SetCenterPoint(Vector3 { X: r.w / 2.0, Y: r.h / 2.0, Z: 0.0 })?;
+                }
+                if let Drawn::Theme(preset) = s.draw {
+                    if fresh || changed {
+                        if let Some(dot) = live.dot.take() {
+                            l.visual.Children()?.Remove(&dot.visual)?;
+                        }
+                        let dot = Frame::new(cx.gfx, (r.w, r.h), 0.0, preset.spec().accent_swatch)?;
+                        l.visual.Children()?.InsertAtTop(&dot.visual)?;
+                        live.dot = Some(dot);
+                        live.mini_dock(cx, self.hovered_pic.as_ref() == Some(&s.key), r)?;
+                    }
                 }
                 glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                 live.sprite = s.clone();
@@ -328,9 +339,12 @@ impl Body {
         if self.hovered_pic.as_deref() == key {
             return Ok(());
         }
-        let lift = cx.motion.follow().map(|s| Spring::new(s.omega * 1.15, if cx.motion.style == smooth_motion::Style::Calm { 1.0 } else { 0.72 }));
+        let lift = cx.motion.follow().map(|s| Spring::new(s.omega * 1.15, s.zeta));
         let rest = cx.motion.feedback();
         if let Some(old) = self.hovered_pic.take() {
+            if let Some(live) = self.sprites.get(&old) {
+                live.mini_dock(cx, false, px(live.sprite.r, cx.scale))?;
+            }
             if let Some((_, l)) = self.sprites.get(&old).and_then(|s| s.pic.as_ref()) {
                 scale(&l.visual, None, 1.0, rest, Duration::ZERO)?;
                 go(&l.visual, h!("Offset.Y"), None, 0.0, rest, Duration::ZERO)?;
@@ -339,8 +353,12 @@ impl Body {
         if let Some(new) = key {
             if let Some((_, l)) = self.sprites.get(new).and_then(|s| s.pic.as_ref()) {
                 if !cx.motion.reduced {
-                    scale(&l.visual, None, 1.16, lift, Duration::ZERO)?;
-                    go(&l.visual, h!("Offset.Y"), None, -4.0 * cx.scale, lift, Duration::ZERO)?;
+                    let live = &self.sprites[new];
+                    let miniature = matches!(live.sprite.draw, Drawn::Theme(_));
+                    live.mini_dock(cx, true, px(live.sprite.r, cx.scale))?;
+                    let (factor, dy) = if miniature { (1.035, -2.0) } else { (1.16, -4.0) };
+                    scale(&l.visual, None, factor, lift, Duration::ZERO)?;
+                    go(&l.visual, h!("Offset.Y"), None, dy * cx.scale, lift, Duration::ZERO)?;
                 }
                 self.hovered_pic = Some(new.to_string());
             }
@@ -508,6 +526,15 @@ struct Live {
     badge: Option<Layer>,
 }
 impl Live {
+    /// The miniature dock's accent dot stretches into a pill on hover.
+    fn mini_dock(&self, cx: &Cx, hovered: bool, r: Rect) -> Result<()> {
+        let Some(dot) = &self.dot else { return Ok(()) };
+        let k = cx.scale;
+        let width = if hovered { 16.0 * k } else { 3.6 * k };
+        let at = rect((r.w - width) * 0.5, r.h - 7.55 * k, width, 3.6 * k);
+        dot.go(at, 1.8 * k, cx.motion.follow(), Duration::ZERO)
+    }
+
     fn wear(&mut self, cx: &Cx, s: &Sprite) -> Result<()> {
         let Some((_, l)) = &self.pic else { return Ok(()) };
         let Some(b) = &s.badge else {
@@ -712,7 +739,7 @@ impl Page {
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
             let mut ui = Ui::new(p, cx.st, cx.ctx);
-            ui.animate_controls = matches!(w, What::Island(smooth_core::config::Island::Pill)) && controls::enabled(cx);
+            ui.animate_controls = matches!(w, What::Island(smooth_core::config::Island::Pill) | What::DesktopRail | What::DesktopRailPill(_)) && controls::enabled(cx);
             views::draw(&mut ui, w);
             out = ui.done();
         })?;
@@ -896,7 +923,7 @@ impl Page {
                     }
                 }
                 _ => {
-                    let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w;
+                    let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w || live.sprite.r.h != s.r.h;
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
@@ -1215,6 +1242,37 @@ impl Page {
         })
     }
 
+    /// One short glint over the selected miniature. Its host clips it to the
+    /// preview, and tick removes it even when the card immediately scrolls away.
+    pub fn confirm_theme(&mut self, cx: &Cx, preset: smooth_core::themes::ThemePreset) -> Result<()> {
+        if !controls::enabled(cx) {
+            return Ok(());
+        }
+        let Some(live) = self.body.as_ref().and_then(|b| b.sprites.get(&format!("theme-{preset:?}"))) else {
+            return Ok(());
+        };
+        let Some((holder, _)) = &live.pic else {
+            return Ok(());
+        };
+        let size = holder.Size()?;
+        let c = &cx.gfx.compositor;
+        let clip = c.CreateContainerVisual()?;
+        clip.SetSize(size)?;
+        clip.SetClip(&c.CreateInsetClip()?)?;
+        let light = cx.gfx.layer()?;
+        light.paint(40., 42., cx.scale, |p| p.radial_glow(20., 21., 20., 21., Color::WHITE.alpha(0.48)))?;
+        let time = cx.motion.theme();
+        let sweep = c.CreateScalarKeyFrameAnimation()?;
+        sweep.InsertKeyFrame(0., -40. * cx.scale)?;
+        sweep.InsertKeyFrame(1., size.X)?;
+        sweep.SetDuration(smooth_compose::glass::span(time))?;
+        light.visual.StartAnimation(h!("Offset.X"), &sweep)?;
+        clip.Children()?.InsertAtTop(&light.visual)?;
+        holder.Children()?.InsertAtTop(&clip)?;
+        self.gone.push((holder.clone(), clip.cast()?, Instant::now() + time));
+        Ok(())
+    }
+
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
         let k = cx.scale;
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
@@ -1466,6 +1524,16 @@ impl Surface {
         if change == views::Change::InPlace && other && !stays && !views::flows(&self.what, what) {
             change = views::Change::Page;
         }
+        let direction = match (&self.what, what) {
+            (What::Settings(from), What::Settings(to)) if from != to => {
+                if (*to as usize) > (*from as usize) {
+                    1.0
+                } else {
+                    -1.0
+                }
+            }
+            _ => 0.0,
+        };
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
         if change == views::Change::Content {
@@ -1473,6 +1541,12 @@ impl Surface {
             self.key = key;
             self.swapped = true;
             self.page.paint(cx, &self.glass, what, r, true)?;
+            if direction != 0.0 && controls::enabled(cx) {
+                if let Some(body) = &self.page.body {
+                    // Slide the contents inside the clip, keeping the scrollbar and nav fixed.
+                    go(&body.scroller, h!("Offset.Y"), Some(14.0 * direction * cx.scale), -(body.scroll * cx.scale).round(), cx.motion.follow(), Duration::ZERO)?;
+                }
+            }
         } else if change == views::Change::Page {
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
@@ -1513,11 +1587,19 @@ impl Surface {
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)
     }
-    /// Colours or sizes changed: start over, without a transition.
+    /// Glass and painted content share the wallpaper's compositor easing and duration.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.pal)?;
-        for (p, _) in self.old.drain(..) {
-            p.remove(&self.glass);
+        let time = cx.motion.theme_transition();
+        self.glass.transition(style, &cx.st.pal, time)?;
+        // Rail icons retain their individual springs while the glass reshapes.
+        // The next layout pass paints the new geometry and retargets each tab.
+        if !time.is_zero() && matches!(self.what, What::DesktopRail | What::DesktopRailPill(_)) {
+            return Ok(());
+        }
+        if time.is_zero() {
+            for (p, _) in self.old.drain(..) {
+                p.remove(&self.glass);
+            }
         }
         let mut next = Page::new(cx, &self.glass)?;
         next.paint(cx, &self.glass, &self.what, self.rect, false).inspect_err(|_| next.remove(&self.glass))?;
@@ -1529,10 +1611,24 @@ impl Surface {
         }
         if let (Some(b), Some(old)) = (&mut next.body, &mut self.page.body) {
             if b.rtl == old.rtl && has_controls(&self.what) {
+                if let Some(key) = old.hovered_pic.as_deref().filter(|key| b.sprites.contains_key(*key)) {
+                    b.hover_pic(cx, Some(key))?;
+                }
                 b.controls.inherit(cx, &b.sprites_host, &mut old.controls, &old.sprites_host).inspect_err(|_| next.remove(&self.glass))?;
             }
         }
-        std::mem::replace(&mut self.page, next).remove(&self.glass);
+        let previous = std::mem::replace(&mut self.page, next);
+        if time.is_zero() {
+            previous.remove(&self.glass);
+        } else {
+            // Only the new page receives input. Let earlier interrupted fades finish.
+            let result = previous.leave(time);
+            self.old.push((previous, Instant::now() + time));
+            result?;
+            for visual in [&self.page.root, &self.page.above] {
+                fade(visual, Some(0.0), 1.0, time, Duration::ZERO)?;
+            }
+        }
         Ok(())
     }
     /// A point of the overlay as a point of the page, if it is on this glass.
@@ -1599,6 +1695,74 @@ mod tests {
                 assert_eq!(marker.get_or_insert_with(|| dot.visual.clone()), &dot.visual);
             }
         }
+        Ok(())
+    }
+
+    #[test]
+    fn sidebar_keeps_icon_visuals_across_layouts() -> Result<()> {
+        use smooth_core::config::DesktopShelfStyle;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        st.rail_preview = true;
+        let ctx = screen(1080.0);
+        let motion = Motion { transitioning: true, ..Motion::default() };
+        let style = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.4, 0.5), (0., 1.))?;
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1., lens: &lens };
+        let w = What::DesktopRail;
+        let mut surface = Surface::new(&cx, &style, (ctx.w, ctx.h), &w, rect(0., 0., 160., 220.), (0., 0.))?;
+        let icon = |page: &Page| page.sprites["rail-Apps"].pic.as_ref().unwrap().0.clone();
+        let first = icon(&surface.page);
+        for layout in [DesktopShelfStyle::BentoGrid, DesktopShelfStyle::HaloRings, DesktopShelfStyle::Docked] {
+            st.cfg.desktop.shelf_style = layout;
+            let cx = Cx { gfx, st: &st, motion, ctx, scale: 1., lens: &lens };
+            let (width, height) = views::desktop::rail_size(&st);
+            surface.redo(&cx, &style)?;
+            surface.update(&cx, &w, rect(10., 40., width, height), u32::MAX, motion.panel())?;
+            assert_eq!(icon(&surface.page), first);
+            assert_eq!(surface.glass.target().rect.w, width);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn theme_changes_keep_one_interactive_page_and_release_glints_and_old_pages() -> Result<()> {
+        use smooth_core::themes::ThemePreset;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        let ctx = screen(1080.0);
+        let motion = Motion { transitioning: true, ..Motion::default() };
+        let w = What::Widget(Island::Wallpaper);
+        let style = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.4, 0.5), (0.0, 1.0))?;
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+        let mut surface = Surface::new(&cx, &style, (ctx.w, ctx.h), &w, rect(0., 0., 480., 460.), (0.5, 0.5))?;
+        for preset in [ThemePreset::LiquidDark, ThemePreset::FramelessAir, ThemePreset::PetalCanopy] {
+            preset.apply(&mut st.cfg);
+            st.colour(preset.spec().dark, preset.spec().accent_swatch);
+            let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+            let body = surface.page.body.as_ref().unwrap();
+            let i = body.out.spots.iter().position(|s| matches!(s.act, Act::ApplyTheme(t) if t == preset)).unwrap();
+            surface.page.hover(&cx, Some(Place::Body(i)))?;
+            let next = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.8, 0.5), (0.0, 1.0))?.with_fill_alpha(Some(st.cfg.desktop.glass_fill));
+            surface.redo(&cx, &next)?;
+            let body = surface.page.body.as_ref().unwrap();
+            assert_eq!(body.hovered_pic, body.out.spots[i].pic);
+            assert_eq!(body.sprites.len(), 16);
+        }
+        assert_eq!(surface.old.len(), 3);
+        let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
+        surface.page.confirm_theme(&cx, ThemePreset::PetalCanopy)?;
+        assert_eq!(surface.page.gone.len(), 1);
+        surface.tick(Instant::now() + Duration::from_secs(1));
+        assert!(surface.old.is_empty() && surface.page.gone.is_empty());
+        let cx = Cx { motion: Motion { reduced: true, ..motion }, ..cx };
+        surface.redo(&cx, &style)?;
+        surface.page.confirm_theme(&cx, ThemePreset::PetalCanopy)?;
+        assert!(surface.old.is_empty() && surface.page.gone.is_empty());
+        assert!(surface.page.body.as_ref().unwrap().sprites.is_empty());
         Ok(())
     }
 

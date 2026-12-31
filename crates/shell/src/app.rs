@@ -24,6 +24,7 @@ use smooth_core::lyrics::{self, Song};
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
+use smooth_core::themes::ThemePreset;
 use smooth_core::tray_menu::{self, Foreground, MenuFocus};
 use smooth_core::usage::{self, Turn};
 use smooth_core::{rect, Rect};
@@ -112,6 +113,7 @@ pub enum Tick {
     Companion,
     /// Smart Living Wallpaper 30fps ambient animation (auto-pauses when desktop is covered).
     LivingWall,
+    ThemeHover,
     /// Desktop left-edge hover rail bloom-open intent delay.
     RailOpen,
     /// Desktop left-edge hover rail grace collapse delay.
@@ -306,6 +308,8 @@ pub struct App {
     pub hover: Option<(isize, Slot, Option<Place>)>,
     /// Hovered spot on a desktop overlay `(desktop_idx, surface_idx, place)` for delayed tooltips.
     pub desktop_hover: Option<(usize, usize, Place)>,
+    pending_theme: Option<ThemePreset>,
+    styled_theme: Option<ThemePreset>,
     /// Currently hovered Theme Studio preset being live-previewed across the entire desktop.
     pub theme_preview: Option<smooth_core::themes::ThemePreset>,
     /// Pre-preview look & desktop config snapshot restored if the user leaves without clicking.
@@ -531,6 +535,8 @@ impl App {
             hover: None,
             desktop_hover: None,
             theme_preview: None,
+            pending_theme: None,
+            styled_theme: None,
             theme_backup: None,
             shelf_preview: None,
             shelf_backup: None,
@@ -768,7 +774,9 @@ impl App {
         }
         let count = self.desktops.len().max(1);
         for d in &mut self.desktops {
-            failed |= d.refresh(&self.st, self.motion, dirty, count).is_err();
+            if self.visible && !self.game && !self.covered.contains(&d.m.id) {
+                failed |= d.refresh(&self.st, self.motion, dirty, count).is_err();
+            }
         }
         // The graphics device can be taken away at any time: a driver update, a crash, sleep.
         if failed && self.gfx.recover() {
@@ -845,7 +853,7 @@ impl App {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
         };
-        let desk_stats = self.visible && !self.game && self.desktops.iter().any(|d| d.has_stats());
+        let desk_stats = self.visible && !self.game && self.desktops.iter().any(|d| !self.covered.contains(&d.m.id) && d.has_stats());
         if let Some(ms) = measure_every(self.shows(Island::meter) || desk_stats, widget.is_some_and(Island::meter), self.game, self.looks) {
             if !self.waiting(Tick::Stats) {
                 self.after(Tick::Stats, ms);
@@ -937,10 +945,12 @@ impl App {
             && ((situation == crate::views::companion::Situation::Music && self.st.cfg.companion.on_music == smooth_core::config::MusicBehavior::Bhangra)
                 || (situation == crate::views::companion::Situation::Video && self.st.cfg.companion.on_video == smooth_core::config::VideoBehavior::Dance))
             && self.screens.iter().any(|s| s.m.id == self.st.main && s.side == Side::Here);
-        let wall_music = crate::views::wallpaper::resolve_kind(&self.st).is_some()
+        let wall_music = self.st.cfg.desktop.wall_speed > 0.01
+            && self.st.cfg.desktop.wall_intensity > 0.0
+            && crate::views::wallpaper::resolve_kind(&self.st).is_some()
             && self.st.cfg.desktop.wall_music != smooth_core::config::WallMusicMode::Off
             && self.desktops.iter().any(|d| !self.covered.contains(&d.m.id));
-        let wave = self.st.keys.is_some() || comp_dance || wall_music || self.screens.iter().any(|s| s.has_wave()) || self.desktops.iter().any(|d| d.has_wave());
+        let wave = self.st.keys.is_some() || comp_dance || wall_music || self.screens.iter().any(|s| s.has_wave()) || self.desktops.iter().any(|d| !self.covered.contains(&d.m.id) && d.has_wave());
         let dance = self.visible && playing && !self.motion.reduced && !self.st.saving() && wave;
         let comp_active = self.st.cfg.companion.enabled
             && !comp_hidden
@@ -1016,7 +1026,7 @@ impl App {
                 };
                 let (disk, gpu) = (self.shows(|i| i == Island::Disk), self.shows(|i| i == Island::Gpu));
                 let (disks, card) = (widget == Some(Island::Disk), widget == Some(Island::Gpu));
-                let desk_stats = self.visible && !self.game && self.desktops.iter().any(|d| d.has_stats());
+                let desk_stats = self.visible && !self.game && self.desktops.iter().any(|d| !self.covered.contains(&d.m.id) && d.has_stats());
                 let ask = stats::Ask {
                     disks: disks || disk || desk_stats,
                     disk_activity: disks || disk && self.st.cfg.bar.disk == DiskShows::Activity,
@@ -1127,6 +1137,10 @@ impl App {
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
             Tick::Companion => self.step_companion(),
+            Tick::ThemeHover => {
+                let next = self.pending_theme.take();
+                self.preview_theme(next);
+            }
             Tick::LivingWall => self.step_wallpaper(false),
             Tick::RailOpen => {
                 if let Some(tab) = self.st.rail_hover.take() {
@@ -1365,6 +1379,7 @@ impl App {
             Ev::Visible(on) => {
                 self.screen_time();
                 self.visible = on;
+                self.restyle_desktops(self.motion);
                 self.look_at_keyboard();
                 self.dirty |= topic::CLOCK;
                 if on {
@@ -1743,7 +1758,7 @@ impl App {
                 for s in self.screens.iter().filter(|s| flat || s.has_wave()) {
                     s.levels(&v, Duration::from_millis(60));
                 }
-                for d in self.desktops.iter().filter(|d| flat || d.has_wave()) {
+                for d in self.desktops.iter().filter(|d| !self.covered.contains(&d.m.id) && (flat || d.has_wave())) {
                     d.levels(&v, Duration::from_millis(60));
                 }
             }
@@ -2176,6 +2191,12 @@ impl App {
         smooth_core::i18n::set_typed(&util::typed_languages());
         self.region();
         self.st.rtl = smooth_core::i18n::rtl();
+        self.theme_look();
+    }
+
+    /// Hovering a preset cannot change language, regional formats or fonts.
+    fn theme_look(&mut self) {
+        let sys = self.st.look;
         let cfg = &self.st.cfg;
         let dark = match cfg.look.theme {
             Theme::Dark => true,
@@ -2188,14 +2209,22 @@ impl App {
             c => Color::parse(c).map(|c| if dark { smooth_core::color::readable(c) } else { c }),
         };
         let accent = accent.unwrap_or(self.st.accent);
+        let (tempo, elasticity, _) = ThemePreset::current(cfg).map_or((0, 1.0, 1.0), ThemePreset::motion);
         self.motion = Motion {
-            style: if cfg.look.style == MotionStyle::Calm || self.st.saving() { Style::Calm } else { Style::Springy },
+            style: match cfg.look.style {
+                MotionStyle::Instant | MotionStyle::Calm => Style::Calm,
+                MotionStyle::Fluid => Style::Fluid,
+                MotionStyle::Playful => Style::Playful,
+            },
+            tempo,
+            transitioning: false,
+            bounce_bias: (cfg.look.spring_strength * 100.0 * elasticity).round() as i8 - 65,
             speed: match cfg.look.speed {
                 MotionSpeed::Relaxed => Speed::Relaxed,
                 MotionSpeed::Normal => Speed::Normal,
                 MotionSpeed::Snappy => Speed::Snappy,
             },
-            reduced: !self.st.moves(),
+            reduced: self.st.reduced_motion(),
         };
         let round = cfg.bar.round_icons;
         if crate::views::wallpaper::resolve_kind(&self.st).is_some() {
@@ -2204,17 +2233,20 @@ impl App {
         self.st.colour(dark, accent);
         let dark = self.st.pal.dark;
         if self.theme_preview.is_none() {
-            let light_changed = crate::icons::LIGHT.swap(!dark, Relaxed) == dark;
-            let round_changed = crate::icons::ROUND.swap(round, Relaxed) != round;
-            if round_changed {
-                self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
-            } else if light_changed {
-                // Only packaged Store apps (`bare()`) have separate light/dark unplated icon assets.
-                // Keeping Win32/AUMID/desktop icons cached prevents flicker & reload storms on theme switch.
-                self.st.icons.borrow_mut().retain(|k, _| !k.contains('!') || k.contains('\\'));
-            }
+            self.commit_icon_style(dark, round);
         }
         self.tray_pictures();
+    }
+    fn commit_icon_style(&mut self, dark: bool, round: bool) {
+        let light_changed = crate::icons::LIGHT.swap(!dark, Relaxed) == dark;
+        let round_changed = crate::icons::ROUND.swap(round, Relaxed) != round;
+        if round_changed {
+            self.st.icons.borrow_mut().retain(|k, _| k.starts_with("tray:"));
+        } else if light_changed {
+            // Only packaged Store apps (`bare()`) have separate light/dark unplated icon assets.
+            // Keeping Win32/AUMID/desktop icons cached prevents flicker & reload storms on theme switch.
+            self.st.icons.borrow_mut().retain(|k, _| !k.contains('!') || k.contains('\\'));
+        }
     }
     /// Without transparency in Windows there is nothing to blur, and a contrast theme wants a plain background.
     fn solid(&self) -> bool {
@@ -2226,9 +2258,13 @@ impl App {
             || (self.st.cfg.look.glass == Glass::Live && (!util::live_glass() || self.st.saving()))
     }
     fn need_wallpaper_blur(&self) -> bool {
-        self.wallpaper_glass() || (!self.desktops.is_empty() && !self.solid())
+        crate::views::wallpaper::resolve_kind(&self.st).is_none() && (self.wallpaper_glass() || (!self.desktops.is_empty() && !self.solid()))
     }
     pub fn restyle(&mut self) {
+        let theme = ThemePreset::current(&self.st.cfg);
+        let mut motion = self.motion;
+        motion.transitioning = theme != self.styled_theme && !motion.reduced;
+        self.styled_theme = theme;
         let solid = self.solid();
         let use_wall = self.wallpaper_glass();
         let living_wall = crate::views::wallpaper::resolve_kind(&self.st).is_some();
@@ -2237,14 +2273,24 @@ impl App {
         }
         for s in &mut self.screens {
             let wall = self.walls.get(&s.m.id).filter(|_| use_wall && !living_wall);
-            let _ = s.restyle(&self.st, self.motion, solid, wall);
+            let _ = s.restyle(&self.st, motion, solid, wall);
         }
+        self.restyle_desktops(motion);
+        self.dirty = topic::ALL;
+    }
+
+    fn restyle_desktops(&mut self, motion: Motion) {
+        let solid = self.solid();
+        let use_wall = !solid && crate::views::wallpaper::resolve_kind(&self.st).is_none();
         for d in &mut self.desktops {
-            let wall = self.walls.get(&d.m.id).filter(|_| !solid && !living_wall);
-            let _ = d.restyle(&self.st, self.motion, solid, wall);
+            if !self.visible || self.game || self.covered.contains(&d.m.id) {
+                continue;
+            }
+            let wall = self.walls.get(&d.m.id).filter(|_| use_wall);
+            let _ = d.restyle(&self.st, motion, solid, wall);
         }
         self.step_wallpaper(true);
-        self.dirty = topic::ALL;
+        self.dirty |= topic::DESKTOP;
     }
     pub fn wallpaper(&self) {
         let glass = self.need_wallpaper_blur();
@@ -2779,6 +2825,9 @@ impl App {
         if self.game || changed || moved {
             self.leave_to_game();
         }
+        if changed || moved {
+            self.restyle_desktops(self.motion);
+        }
         // The settings stay open next to other windows, but not on top of a video.
         if self.shown.panel.as_ref().is_some_and(|p| matches!(p.what, What::Settings(_)) && self.covered.contains(&p.monitor) && wins::fullscreen(front) == Some(p.monitor)) {
             self.close(false);
@@ -2917,6 +2966,8 @@ impl App {
 
     /// Open a panel. `from`: what it belongs to; found out when not given.
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
+        self.preview_theme(None);
+        self.preview_shelf(None);
         if matches!(self.grab, crate::input::Grab::Start { .. }) {
             win::capture(None);
             self.let_go();
@@ -3099,8 +3150,46 @@ impl App {
             _ => {}
         }
     }
+    pub fn cancel_theme_hover(&mut self) {
+        self.pending_theme = None;
+        self.cancel(Tick::ThemeHover);
+    }
+
+    /// Keep the current preview across narrow gaps in the grid. Moving inside
+    /// a card must not keep pushing back its deadline.
+    pub fn queue_theme(&mut self, next: Option<ThemePreset>) {
+        if next == self.theme_preview {
+            self.cancel_theme_hover();
+        } else if self.pending_theme != next || !self.waiting(Tick::ThemeHover) {
+            self.pending_theme = next;
+            self.later(Tick::ThemeHover, if next.is_some() { 80 } else { 100 });
+        }
+    }
+
+    /// Direct clicks and keyboard activation use the same visual path as hover.
+    /// ThemePreset::apply only modifies look and desktop. Persist those changes
+    /// without replaying an already visible preview or restarting its springs.
+    pub fn apply_theme(&mut self, preset: ThemePreset) {
+        self.preview_shelf(None);
+        self.preview_theme(Some(preset));
+        self.theme_preview = None;
+        self.st.rail_preview = false;
+        if let Some((look, desktop)) = self.theme_backup.take() {
+            if !self.run.trial && !desktop.shelves && self.st.cfg.desktop.shelves {
+                os::desktop::hide_icons();
+            }
+            if self.st.cfg.look != look || self.st.cfg.desktop != desktop {
+                self.unsaved.config = true;
+                self.after(Tick::Save, 400);
+            }
+        }
+        self.commit_icon_style(self.st.pal.dark, self.st.cfg.bar.round_icons);
+        self.dirty |= topic::DESKTOP | topic::VIEW | topic::ICONS;
+    }
+
     /// Live-preview a Theme Studio preset on hover without saving to disk; `None` restores the pre-preview config.
     pub fn preview_theme(&mut self, preset: Option<smooth_core::themes::ThemePreset>) {
+        self.cancel_theme_hover();
         if self.theme_preview == preset {
             return;
         }
@@ -3108,55 +3197,41 @@ impl App {
         let was_need = self.need_wallpaper_blur();
         let was_shelves = self.st.cfg.desktop.shelves;
         let was_style = self.st.cfg.desktop.shelf_style;
-        match preset {
-            Some(p) => {
-                if let Some((look, desktop)) = &self.theme_backup {
-                    self.st.cfg.look = look.clone();
-                    self.st.cfg.desktop = desktop.clone();
-                } else {
-                    self.theme_backup = Some((self.st.cfg.look.clone(), self.st.cfg.desktop.clone()));
-                }
-                p.apply(&mut self.st.cfg);
-                self.st.cfg.repair();
-                self.theme_preview = Some(p);
-                self.st.rail_preview = true;
-                if self.st.cfg.desktop.shelf_style != was_style {
-                    self.st.rail_open = None;
-                }
-                if self.st.cfg.desktop.shelves != was_shelves {
-                    self.sync_desktop();
-                }
-                self.look();
-                if self.need_wallpaper_blur() && (self.walls.is_empty() || !was_need || (self.st.cfg.look.blur - was_blur).abs() > 0.12) {
-                    self.wallpaper();
-                }
-                self.restyle();
-            }
-            None => {
-                self.theme_preview = None;
-                self.st.rail_preview = self.shelf_preview.is_some();
-                if let Some((look, desktop)) = self.theme_backup.take() {
-                    self.st.cfg.look = look;
-                    self.st.cfg.desktop = desktop;
-                    if self.st.cfg.desktop.shelf_style != was_style {
-                        self.st.rail_open = None;
-                    }
-                    if self.st.cfg.desktop.shelves != was_shelves {
-                        self.sync_desktop();
-                    }
-                    self.look();
-                    if self.need_wallpaper_blur() && (self.walls.is_empty() || !was_need || (self.st.cfg.look.blur - was_blur).abs() > 0.12) {
-                        self.wallpaper();
-                    }
-                    self.restyle();
-                } else {
-                    self.dirty |= topic::DESKTOP;
-                }
+        let previous = self.theme_preview;
+        // Always apply a new preview to the saved settings, with a single
+        // restyle after both operations. Never paint the intermediate state.
+        if let Some((look, desktop)) = self.theme_backup.take() {
+            self.st.cfg.look = look;
+            self.st.cfg.desktop = desktop;
+        }
+        self.theme_preview = preset;
+        self.st.rail_preview = preset.is_some() || self.shelf_preview.is_some();
+        if let Some(p) = preset {
+            self.theme_backup = Some((self.st.cfg.look.clone(), self.st.cfg.desktop.clone()));
+            p.apply(&mut self.st.cfg);
+            self.st.cfg.repair();
+            if previous.is_none() && self.theme_backup.as_ref().is_some_and(|(look, desktop)| self.st.cfg.look == *look && self.st.cfg.desktop == *desktop) {
+                self.dirty |= topic::DESKTOP | topic::VIEW;
+                return;
             }
         }
+        if self.st.cfg.desktop.shelf_style != was_style {
+            self.st.rail_open = None;
+        }
+        if self.st.cfg.desktop.shelves != was_shelves {
+            self.sync_desktop();
+        }
+        self.theme_look();
+        if self.need_wallpaper_blur() && (self.walls.is_empty() || !was_need || (self.st.cfg.look.blur - was_blur).abs() > 0.12) {
+            self.wallpaper();
+        }
+        self.restyle();
     }
     /// Live-preview a Shelf layout style uncollapsed on hover without saving; `None` restores the saved layout.
     pub fn preview_shelf(&mut self, style: Option<smooth_core::config::DesktopShelfStyle>) {
+        if style.is_some() {
+            self.preview_theme(None);
+        }
         if self.shelf_preview == style {
             return;
         }
@@ -3567,39 +3642,50 @@ impl App {
         }
     }
 
-    /// Advance and paint the Smart Living Wallpaper across visible monitors; pauses cleanly at
-    /// 0% CPU when disabled, static (`wall_speed == 0`), hidden, in a fullscreen game, or covered.
+    /// A covered monitor catches up on the next visibility change, including
+    /// static wallpapers. Only ambient art needs a timer. Fades run in DWM.
     fn step_wallpaper(&mut self, force: bool) {
+        if force {
+            self.cancel(Tick::LivingWall);
+        }
+        if !self.visible || self.game || self.desktops.iter().all(|d| self.covered.contains(&d.m.id)) {
+            return;
+        }
         let Some(scene) = crate::views::wallpaper::scene(&self.st) else {
             for d in &mut self.desktops {
                 let _ = d.clear_wallpaper();
             }
             return;
         };
-        if !self.visible || self.game {
-            if !force {
-                self.after(Tick::LivingWall, 500);
-            }
-            return;
-        }
+        let moving = self.st.cfg.desktop.wall_speed > 0.01 && self.st.cfg.desktop.wall_intensity > 0.0 && !self.motion.reduced;
         let now = Instant::now();
         let dt = now.saturating_duration_since(self.wall_at).as_secs_f32();
         self.wall_at = now;
-        if !force {
+        if !force && moving {
+            // The wallpaper itself is click-through. Sample on the existing
+            // ambient tick so depth also responds between cards and shelves.
+            if scene.depth(&self.st) > 0.0 {
+                let (sx, sy) = self.pointer();
+                self.st.wall_rt.mouse_target = self
+                    .desktops
+                    .iter()
+                    .filter(|d| !self.covered.contains(&d.m.id))
+                    .find_map(|d| {
+                        let (x, y) = d.point(sx, sy);
+                        let (w, h) = (d.ctx.w, d.ctx.h);
+                        (x >= 0. && x < w && y >= 0. && y < h).then(|| (2. * x / w - 1., 2. * y / h - 1.))
+                    })
+                    .unwrap_or_default();
+            }
             crate::views::wallpaper::step_state(&mut self.st, dt);
         }
-        let mut any_visible = false;
         for d in &mut self.desktops {
-            let covered = self.covered.contains(&d.m.id);
-            if force || !covered {
-                let _ = d.sync_wallpaper(&self.st, scene, self.motion, covered);
-                if !covered {
-                    any_visible = true;
-                }
+            if !self.covered.contains(&d.m.id) {
+                let _ = d.sync_wallpaper(&self.st, scene, self.motion);
             }
         }
-        if self.st.cfg.desktop.wall_speed > 0.01 && !self.motion.reduced {
-            self.after(Tick::LivingWall, if any_visible { 33 } else { 400 });
+        if moving {
+            self.after(Tick::LivingWall, 33);
         }
     }
     /// Whether the tray icons are shown in a panel, which has the keyboard. On the bar they leave it where it is.
@@ -3951,6 +4037,10 @@ impl App {
 
     /// Change the settings and do whatever follows from the change.
     pub fn set(&mut self, f: impl FnOnce(&mut Config)) {
+        self.preview_theme(None);
+        if self.shelf_backup.is_some() {
+            self.preview_shelf(None);
+        }
         let was = self.st.cfg.clone();
         f(&mut self.st.cfg);
         self.changed(was);
@@ -4094,17 +4184,17 @@ impl App {
                     os::desktop::restore_icons();
                 }
             }
-        } else if was.look != now.look
-            || was.desktop.glass_style != now.desktop.glass_style
-            || was.desktop.glass_fill != now.desktop.glass_fill
-            || was.desktop.wall_color != now.desktop.wall_color
+        } else if was.look != now.look || was.desktop.glass_style != now.desktop.glass_style || was.desktop.glass_fill != now.desktop.glass_fill {
+            self.after(Tick::Restyle, 15);
+        } else if was.desktop.wall_color != now.desktop.wall_color
             || was.desktop.wall_speed != now.desktop.wall_speed
             || was.desktop.wall_density != now.desktop.wall_density
             || was.desktop.wall_music != now.desktop.wall_music
             || was.desktop.wall_weather != now.desktop.wall_weather
             || was.desktop.wall_parallax != now.desktop.wall_parallax
+            || was.desktop.parallax_depth != now.desktop.parallax_depth
+            || was.desktop.wall_intensity != now.desktop.wall_intensity
         {
-            self.after(Tick::Restyle, 15);
             self.step_wallpaper(true);
         }
         self.dirty = topic::ALL;
@@ -4145,7 +4235,16 @@ impl App {
         let (st, to) = (&self.st, &self.writer);
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.into_bytes(), |b| b)).is_ok();
+            let mut committed = st.cfg.clone();
+            if let Some((look, desktop)) = &self.theme_backup {
+                committed.look = look.clone();
+                committed.desktop = desktop.clone();
+            }
+            if let Some((enabled, style)) = self.shelf_backup {
+                committed.desktop.shelves = enabled;
+                committed.desktop.shelf_style = style;
+            }
+            ok &= committed.text().and_then(|t| to.write(file(CONFIG), t.into_bytes(), |b| b)).is_ok();
         }
         if u.todos {
             ok &= to.save(file(TODOS), &st.todos).is_ok();

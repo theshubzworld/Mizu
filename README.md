@@ -51,20 +51,20 @@ Mizu replaces the Windows 11 taskbar, Start menu, Alt+Tab switcher, and quick se
 
 ## 🚀 Quick start
 
-1. Download **[`Mizu-Setup-1.0.4.exe` (2.68 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.4/Mizu-Setup-1.0.4.exe)** for a clean per-user Windows install, or grab standalone **[`mizu.exe` (5.17 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.4/mizu.exe)** from the [latest release](https://github.com/theshubzworld/Mizu/releases/latest).
+1. Download **[`Mizu-Setup-1.0.5.exe` (2.69 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.5/Mizu-Setup-1.0.5.exe)** for a clean per-user Windows install, or grab standalone **[`mizu.exe` (5.19 MB)](https://github.com/theshubzworld/Mizu/releases/download/v1.0.5/mizu.exe)** from the [latest release](https://github.com/theshubzworld/Mizu/releases/latest).
 2. Want a risk-free test first? Run `mizu.exe --try` to launch Mizu beside your normal Windows taskbar without hiding anything or taking any hotkeys.
 3. Open **Settings → Appearance** and hover across the **16 Theme Studio presets** to preview your desktop live.
 
 > **Upgrading from Smooth?** Mizu automatically copies your existing `config.toml`, `setups.json`, `todo.json`, `events.json`, `screen.json`, and `stash.json` from `%LOCALAPPDATA%\Smooth` into `%LOCALAPPDATA%\Mizu` on first launch — without deleting your original folder.
 
 <details>
-<summary>Verify SHA-256 checksums for unsigned v1.0.4 binaries</summary>
+<summary>Verify SHA-256 checksums for unsigned v1.0.5 binaries</summary>
 
-In PowerShell, run `Get-FileHash .\Mizu-Setup-1.0.4.exe -Algorithm SHA256` (or `.\mizu.exe`) and compare against the published hashes below:
+In PowerShell, run `Get-FileHash .\Mizu-Setup-1.0.5.exe -Algorithm SHA256` (or `.\mizu.exe`) and compare against the published hashes below:
 
 ```text
-63a4be89b3b040dfb942a043ae3c6ba3cf28caec6334ce2d5363fe13eb7d4dd5  Mizu-Setup-1.0.4.exe
-e6ed921fdf69cfa70d25bd39a24b3121a5eeaab0cfe1f216e177b7c02746aacf  mizu.exe
+0abe88519b089b6a7d201d68a6ca49cbbcc3f1c20ec3695e282cf4123a247d4e  Mizu-Setup-1.0.5.exe
+3067deee60f15dd0085110f6e46d11166e0ac12ea51ebda0aac3aad0653fca8d  mizu.exe
 ```
 
 Mizu is unsigned open-source software and registers an optional keyboard hook for `Win`, `Alt+Tab`, and `Win+V` shortcuts, which some heuristic scanners flag. Always verify the SHA-256 hash or build directly from source.
@@ -92,7 +92,7 @@ Mizu is unsigned open-source software and registers an optional keyboard hook fo
 
 | What you want to do | How Mizu helps |
 | --- | --- |
-| 🎨 **Restyle your whole desktop** | Hover any of **16 handcrafted themes** in Theme Studio for instant zero-lag live preview, with fine controls for blur, tint, shadows, and corner radius. |
+| 🎨 **Restyle your whole desktop** | Hover any of **16 handcrafted themes** in Theme Studio for a live desktop preview, with fine controls for blur, tint, shadows, and corner radius. |
 | 🌊 **Animate your wallpaper** | Switch on **Smart Living Wallpapers** for GPU-composited art that reacts to your active theme, album art, time of day, and a live 5-band audio visualizer. |
 | 🐾 **Add life to your dock** | Enable the **Desktop Companion** to patrol your dock or top rim, bounce to music beats, and react to incoming notifications. |
 | 🧩 **Organize desktop widgets** | Pin glass **Desktop Shelf** widgets that snap cleanly and automatically clear horizontal or vertical docks. |
@@ -107,6 +107,10 @@ Mizu is unsigned open-source software and registers an optional keyboard hook fo
 ## 🎨 Theme Studio — All 16 Themes + Smart Living Wallpapers
 
 Open **Settings → Appearance** and move your cursor across the gallery — Mizu previews each look live on your desktop without restarting or breaking app icons.
+
+Cards lift immediately. Hold the pointer over a card for 80 ms to preview its theme, then click to keep it. A short grace period lets you cross the gaps between cards without resetting the desktop.
+
+Choose **Instant**, **Calm**, **Fluid** (default) or **Playful** under **Settings → Appearance → Motion**. Adjust speed and spring strength there. **Settings → Desktop** contains wallpaper motion intensity and parallax depth. Choose **Match theme** for the paired scenes and effects.
 
 <p align="center">
   <img src="docs/assets/themes-all-16.jpg" alt="All 16 Mizu Themes with Smart Living Wallpapers" width="100%">
@@ -176,8 +180,8 @@ cargo build --release -p smooth-shell
 # Standalone binary: target\release\mizu.exe
 
 # Optional Windows installer:
-makensis /DVERSION=1.0.4 installer\mizu.nsi
-# Setup executable: out\Mizu-Setup-1.0.4.exe
+makensis /DVERSION=1.0.5 installer\mizu.nsi
+# Setup executable: out\Mizu-Setup-1.0.5.exe
 ```
 
 <details>

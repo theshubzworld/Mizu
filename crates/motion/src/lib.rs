@@ -128,8 +128,9 @@ impl Animated {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Style {
     #[default]
-    Springy,
+    Fluid,
     Calm,
+    Playful,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -145,23 +146,58 @@ pub enum Speed {
 pub struct Motion {
     pub style: Style,
     pub speed: Speed,
+    /// Percent offsets from the default tuning. Zero keeps Motion::default neutral.
+    pub tempo: i8,
+    /// Only true during a visual theme change, never ordinary layout or slider redraws.
+    pub transitioning: bool,
+    pub bounce_bias: i8,
     /// No animations are wanted: everything arrives at once.
     pub reduced: bool,
 }
 
 impl Motion {
     fn k(&self) -> f32 {
-        match self.speed {
+        let base = match self.speed {
             Speed::Relaxed => 0.72,
             Speed::Normal => 1.0,
             Speed::Snappy => 1.4,
+        };
+        let style = match self.style {
+            Style::Calm => 1.25,
+            Style::Fluid => 1.0,
+            Style::Playful => 0.87,
+        };
+        base * style * (1.0 + self.tempo.clamp(-20, 20) as f32 * 0.01)
+    }
+    pub fn elasticity(&self) -> f32 {
+        if self.reduced || self.style == Style::Calm {
+            return 0.0;
         }
+        let style = if self.style == Style::Playful { 1.35 } else { 1.0 };
+        (style * (1.0 + self.bounce_bias as f32 / 65.0)).clamp(0., 1.8)
+    }
+    pub fn theme(&self) -> Duration {
+        self.time(match self.style {
+            Style::Calm => 235.0,
+            Style::Fluid => 280.0,
+            Style::Playful => 320.0,
+        })
+    }
+    pub fn theme_transition(&self) -> Duration {
+        if self.transitioning {
+            self.theme()
+        } else {
+            Duration::ZERO
+        }
+    }
+    pub fn stagger(&self, index: usize) -> Duration {
+        self.time(24.0 * index.min(4) as f32)
     }
     fn spring(&self, omega: f32, zeta: f32) -> Option<Spring> {
         if self.reduced {
             return None;
         }
-        let zeta = if self.style == Style::Calm { 1.0 } else { zeta };
+        let zeta = (1.0 - (1.0 - zeta) * self.elasticity()).max(0.40);
         Some(Spring::new(omega * self.k(), zeta))
     }
     fn time(&self, ms: f32) -> Duration {
@@ -209,7 +245,7 @@ impl Motion {
     /// gets faster, so it goes equally far back at any speed. What is close to the pointer goes further, and nothing where
     /// it is to be calm.
     pub fn run_up(&self, near: f32) -> Option<f32> {
-        self.sink().filter(|_| self.style != Style::Calm).map(|s| s.omega * (0.36 + 0.22 * near))
+        self.sink().filter(|_| self.elasticity() > 0.0).map(|s| s.omega * (0.36 + 0.22 * near) * self.elasticity().min(1.2))
     }
     /// How long that can be seen.
     pub fn sinking(&self) -> Duration {
@@ -267,7 +303,7 @@ impl Motion {
         self.time(185.0)
     }
     pub fn wallpaper(&self) -> Duration {
-        self.time(280.0)
+        self.theme()
     }
     pub fn dock_snap(&self) -> Option<Spring> {
         self.spring(30.0, 0.84)
@@ -277,6 +313,21 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn theme_and_wallpaper_share_timing_across_styles() {
+        for (style, range) in [(Style::Calm, 160..=220), (Style::Fluid, 220..=340), (Style::Playful, 300..=450)] {
+            for tempo in -12..=13 {
+                let m = Motion { style, tempo, transitioning: true, ..Default::default() };
+                assert!(range.contains(&m.theme().as_millis()));
+                assert_eq!(m.theme_transition(), m.wallpaper());
+                assert_eq!(m.stagger(4), m.stagger(100));
+                let off = Motion { reduced: true, ..m };
+                assert!(off.theme_transition().is_zero() && off.stagger(4).is_zero());
+            }
+        }
+        assert!(Motion::default().theme_transition().is_zero());
+    }
 
     #[test]
     fn controls_respect_motion_preferences_and_bounds() {

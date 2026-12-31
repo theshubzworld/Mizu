@@ -487,7 +487,7 @@ impl Overlay {
             done = done.and(s.redo(&cx, &self.style));
         }
         if let Some(b) = &self.band {
-            b.style(&self.style, &st.pal)?;
+            b.transition(&self.style, &st.pal, motion.theme_transition())?;
         }
         self.target = None;
         if let Some((l, _)) = self.line.take() {

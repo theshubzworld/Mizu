@@ -192,6 +192,15 @@ pub fn rail_title(t: RailTab) -> &'static str {
     }
 }
 
+fn rail_icon(ui: &mut Ui, tab: RailTab, r: Rect, size: f32, color: Color) {
+    let glyph = rail_glyph(tab);
+    if ui.animate_controls {
+        ui.out.sprites.push(Sprite { key: format!("rail-{tab:?}"), r, draw: Drawn::Rail(glyph, size, color), badge: None, magnify: false });
+    } else {
+        ui.p.icon(glyph, r, size, color);
+    }
+}
+
 fn rail_glyph(t: RailTab) -> char {
     match t {
         RailTab::Apps => g::APPS,
@@ -576,7 +585,7 @@ pub fn draw_rail(ui: &mut Ui) {
                 let cw = (ui.p.measure(&cs, 10.0, 600) + 9.0).max(18.0);
                 draw_count_badge(ui, rect(tile.x + 7.0, tile.y + 6.0, cw, 16.0), &cs, 10.0, dot, lit, dark_surf, di.text);
             }
-            ui.p.icon(rail_glyph(tab), rect(tile.cx() - 13.0, tile.cy() - 20.0, 26.0, 26.0), 17.5, if lit { dot } else { di.text });
+            rail_icon(ui, tab, rect(tile.cx() - 13.0, tile.cy() - 20.0, 26.0, 26.0), 17.5, if lit { dot } else { di.text });
             d_center(ui, title, rect(tile.x + 4.0, tile.cy() + 9.0, tile.w - 8.0, 18.0), 12.0, if lit { 700 } else { 600 }, di.text, di.shadow);
 
             let s = ui.spot(tile, title, 15.0, Act::RailSelect(tab));
@@ -668,7 +677,7 @@ pub fn draw_rail(ui: &mut Ui) {
                     ui.p.ring(disc.cx(), disc.cy(), 15.0, 2.0, 1.0, dot, dot);
                 }
             }
-            ui.p.icon(rail_glyph(tab), pill.center(22.0, 22.0), 15.0, if lit { dot } else { di.dim });
+            rail_icon(ui, tab, pill.center(22.0, 22.0), 15.0, if lit { dot } else { di.dim });
             if !halo {
                 ui.p.circle(pill.right() - 7.0, pill.bottom() - 7.0, 2.4, dot.alpha(if lit { 0.95 } else { 0.65 }));
             }
@@ -691,7 +700,7 @@ pub fn draw_rail(ui: &mut Ui) {
             if lit {
                 ui.p.stroke(disc, 16.0, 1.1, dot.alpha(0.65));
             }
-            ui.p.icon(rail_glyph(tab), disc, 14.5, if lit { dot } else { di.dim });
+            rail_icon(ui, tab, disc, 14.5, if lit { dot } else { di.dim });
             inner.cut_left(8.0);
             if expanded {
                 let dr = inner.cut_right(14.0);
@@ -709,7 +718,7 @@ pub fn draw_rail(ui: &mut Ui) {
             ui.p.radial_glow(disc.cx(), disc.cy(), 19.0, 19.0, dot.alpha(if lit { 0.34 } else { 0.16 }));
             ui.p.fill(disc, 15.0, if dark_surf { rgb(0x161926).alpha(0.88) } else { Color::WHITE.alpha(0.92) });
             ui.p.ring(disc.cx(), disc.cy(), 14.5, if lit { 2.4 } else { 1.9 }, 1.0, dot, dot);
-            ui.p.icon(rail_glyph(tab), disc, 13.5, if lit { dot } else { di.text });
+            rail_icon(ui, tab, disc, 13.5, if lit { dot } else { di.text });
             inner.cut_left(9.0);
             if expanded && count > 0 {
                 let cs = count.to_string();
@@ -726,7 +735,7 @@ pub fn draw_rail(ui: &mut Ui) {
                 inner.cut_left(3.0);
             }
             let ic = inner.cut_left(18.0);
-            ui.p.icon(rail_glyph(tab), ic, 14.5, if lit { dot } else { di.dim });
+            rail_icon(ui, tab, ic.center(18., 18.), 14.5, if lit { dot } else { di.dim });
             inner.cut_left(8.0);
             if expanded {
                 // Stage 3 (Expanded): colored status dot + count pill!
@@ -817,12 +826,12 @@ pub fn draw_rail_pill(ui: &mut Ui, tab: RailTab) {
     };
 
     if compact {
-        ui.p.icon(rail_glyph(tab), a.center(22.0, 22.0), 16.0, ic_col);
+        rail_icon(ui, tab, a.center(22.0, 22.0), 16.0, ic_col);
         ui.p.circle(a.right() - 10.0, a.bottom() - 10.0, 2.6, dot_col);
     } else {
         let mut inner = a.inset(15.0, 0.0);
         let ic = inner.cut_left(20.0);
-        ui.p.icon(rail_glyph(tab), ic, 15.5, ic_col);
+        rail_icon(ui, tab, ic.center(20., 20.), 15.5, ic_col);
         inner.cut_left(9.0);
         let dr = inner.cut_right(14.0);
         if active || expanded {

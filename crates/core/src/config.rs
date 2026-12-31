@@ -310,7 +310,16 @@ choice!(
     /// Whether things move: as Windows is told to, in any case, or not at all.
     Animations { Windows, On, Off }
 );
-choice!(MotionStyle { Springy, Calm });
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum MotionStyle {
+    Instant,
+    Calm,
+    #[default]
+    #[serde(alias = "springy")]
+    Fluid,
+    Playful,
+}
 choice!(
     /// Whether to go easy on the battery: while Windows does, in any case, or never.
     Saving { Windows, Always, Never }
@@ -634,6 +643,7 @@ pub struct Look {
     pub font: String,
     pub animations: Animations,
     pub style: MotionStyle,
+    pub spring_strength: f32,
     pub speed: MotionSpeed,
     pub marquee: bool,
     pub saving: Saving,
@@ -1165,6 +1175,8 @@ pub struct DesktopCfg {
     pub wall_music: WallMusicMode,
     pub wall_weather: bool,
     pub wall_parallax: bool,
+    pub parallax_depth: f32,
+    pub wall_intensity: f32,
     pub widgets: bool,
     pub system_widget: bool,
     pub todo_widget: bool,
@@ -1194,6 +1206,8 @@ impl Default for DesktopCfg {
             wall_music: WallMusicMode::Subtle,
             wall_weather: true,
             wall_parallax: true,
+            parallax_depth: 0.55,
+            wall_intensity: 0.75,
             widgets: true,
             system_widget: true,
             todo_widget: true,
@@ -1403,7 +1417,8 @@ impl Default for Look {
             accent: String::new(),
             font: String::new(),
             animations: Animations::Windows,
-            style: MotionStyle::Springy,
+            style: MotionStyle::Fluid,
+            spring_strength: 0.65,
             speed: MotionSpeed::Normal,
             saving: Saving::Windows,
             marquee: true,
@@ -1713,6 +1728,10 @@ impl Config {
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.08, 0.95) } else { 0.62 };
         self.desktop.opacity = if self.desktop.opacity.is_finite() { self.desktop.opacity.clamp(0.35, 1.0) } else { 1.0 };
         self.desktop.glass_fill = if self.desktop.glass_fill.is_finite() { self.desktop.glass_fill.clamp(0.0, 1.0) } else { 0.24 };
+        let unit = |v: f32, fallback| if v.is_finite() { v.clamp(0., 1.) } else { fallback };
+        self.look.spring_strength = unit(self.look.spring_strength, 0.65);
+        self.desktop.parallax_depth = unit(self.desktop.parallax_depth, 0.55);
+        self.desktop.wall_intensity = unit(self.desktop.wall_intensity, 0.75);
         self.desktop.wall_speed = if self.desktop.wall_speed.is_finite() { self.desktop.wall_speed.clamp(0.0, 1.0) } else { 0.65 };
         self.desktop.wall_density = if self.desktop.wall_density.is_finite() { self.desktop.wall_density.clamp(0.2, 1.0) } else { 0.65 };
         self.companion.size = if self.companion.size.is_finite() { self.companion.size.clamp(0.65, 2.0) } else { 1.0 };
@@ -1917,6 +1936,19 @@ mod tests {
             assert_eq!(Config::given(t), None, "{t:?}");
         }
         assert_eq!(Config::given("[bar]\nhide = \"always\"").unwrap().bar.hide, Hide::Always);
+    }
+
+    #[test]
+    fn motion_preferences_migrate_and_repair() {
+        let mut cfg = Config::parse("[look]\nstyle = \"springy\"\nspring_strength = 2.0\n[desktop]\nparallax_depth = -1.0\nwall_intensity = nan");
+        assert_eq!(cfg.look.style, MotionStyle::Fluid);
+        assert_eq!(cfg.look.spring_strength, 1.0);
+        assert_eq!(cfg.desktop.parallax_depth, 0.0);
+        assert_eq!(cfg.desktop.wall_intensity, 0.75);
+        for style in [MotionStyle::Instant, MotionStyle::Calm, MotionStyle::Fluid, MotionStyle::Playful] {
+            cfg.look.style = style;
+            assert_eq!(Config::parse(&cfg.text().unwrap()).look.style, style);
+        }
     }
 
     #[test]

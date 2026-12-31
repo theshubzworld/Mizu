@@ -2,6 +2,13 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.5
+
+- Theme Studio previews all 16 themes after an 80 ms hover. Glass, shadows and wallpaper fade together. Clicking keeps the preview and adds a brief highlight.
+- Appearance offers Instant, Calm, Fluid and Playful motion. Desktop adds wallpaper intensity and parallax depth controls.
+- Sidebar icons move with their layout, widgets appear in sequence and Settings pages slide in the direction of navigation.
+- Wallpaper animation pauses on covered displays. Previews can change direction without flashing the saved theme.
+
 ## 1.0.4
 
 - Settings switches spring into place, selection highlights glide between options, and buttons and sliders respond to presses.

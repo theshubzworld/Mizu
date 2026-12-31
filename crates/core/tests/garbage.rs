@@ -196,7 +196,12 @@ fn typed_text() {
     let text = toml_of(&config::Config::default());
     feed(&[&text], |t| {
         let c = config::Config::parse(t);
-        assert!(c.bar.zone(config::Island::Apps).is_some() && (0.3..=0.95).contains(&c.look.tint));
+        assert!(c.bar.zone(config::Island::Apps).is_some());
+        // The tint slider allows translucent presets such as Liquid Light (18%).
+        assert!((0.08..=0.95).contains(&c.look.tint));
+        for value in [c.look.spring_strength, c.desktop.wall_intensity, c.desktop.parallax_depth] {
+            assert!((0.0..=1.0).contains(&value));
+        }
     });
 }
 

@@ -267,6 +267,9 @@ pub enum Slide {
     Size,
     DesktopGlassFill,
     DesktopOpacity,
+    SpringStrength,
+    ParallaxDepth,
+    WallIntensity,
     WallSpeed,
     WallDensity,
     CompanionSize,
@@ -1136,6 +1139,10 @@ impl State {
             Animations::Off => false,
         }
     }
+    pub fn reduced_motion(&self) -> bool {
+        !self.moves() || self.cfg.look.style == smooth_core::config::MotionStyle::Instant || self.saving() || self.contrast.is_some()
+    }
+
     /// Whether to go easy on the battery: calm, with the wallpaper as glass, and nothing that keeps moving.
     pub fn saving(&self) -> bool {
         match self.cfg.look.saving {
