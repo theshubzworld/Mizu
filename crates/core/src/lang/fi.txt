@@ -1290,3 +1290,6 @@ Playful = Leikkisä
 Spring strength = Jousen voimakkuus
 Motion intensity = Liikkeen voimakkuus
 Parallax depth = Parallaksin syvyys
+Black Hole = Musta aukko
+Eclipse = Pimennys
+Event Horizon = Event Horizon

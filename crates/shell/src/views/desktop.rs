@@ -193,11 +193,15 @@ pub fn rail_title(t: RailTab) -> &'static str {
 }
 
 fn rail_icon(ui: &mut Ui, tab: RailTab, r: Rect, size: f32, color: Color) {
+    rail_icon_scaled(ui, tab, r, size, color, 1.0);
+}
+
+fn rail_icon_scaled(ui: &mut Ui, tab: RailTab, r: Rect, size: f32, color: Color, factor: f32) {
     let glyph = rail_glyph(tab);
     if ui.animate_controls {
-        ui.out.sprites.push(Sprite { key: format!("rail-{tab:?}"), r, draw: Drawn::Rail(glyph, size, color), badge: None, magnify: false });
+        ui.out.sprites.push(Sprite { key: format!("rail-{tab:?}"), r, draw: Drawn::Rail(glyph, size, color, factor), badge: None, magnify: false });
     } else {
-        ui.p.icon(glyph, r, size, color);
+        ui.p.icon(glyph, r, size * factor, color);
     }
 }
 
@@ -245,11 +249,15 @@ pub fn rail_size(st: &State) -> (f32, f32) {
     let h = match style {
         DesktopShelfStyle::Ribbons => RAIL_RIBBON_H,
         DesktopShelfStyle::HaloRings => 224.0,
+        DesktopShelfStyle::EventHorizon => 236.0,
         _ => RAIL_SPINE_H,
     };
     let w = match (style, stage) {
         (DesktopShelfStyle::Docked, RailStage::Compact) => 54.0,
         (DesktopShelfStyle::Ribbons | DesktopShelfStyle::EdgeNotch, RailStage::Compact) => 52.0,
+        (DesktopShelfStyle::EventHorizon, RailStage::Compact) => 62.0,
+        (DesktopShelfStyle::EventHorizon, RailStage::Focused) => 184.0,
+        (DesktopShelfStyle::EventHorizon, RailStage::Expanded) => 208.0,
         (_, RailStage::Compact) => RAIL_COMPACT_W,
         (DesktopShelfStyle::Ribbons, RailStage::Focused) => RAIL_RIBBON_W,
         (DesktopShelfStyle::Docked, RailStage::Focused) => 154.0,
@@ -273,6 +281,9 @@ pub fn rail_pill_size(st: &State) -> (f32, f32) {
 }
 
 pub fn rail_radius(st: &State, w: f32, h: f32) -> f32 {
+    if st.cfg.desktop.shelf_style == DesktopShelfStyle::EventHorizon {
+        return 28.0;
+    }
     if rail_stage(st) == RailStage::Compact {
         return (w / 2.0).min(24.0);
     }
@@ -520,17 +531,113 @@ fn draw_rail_chrome(ui: &mut Ui, a: Rect, rad: f32, style: DesktopShelfStyle, st
             ui.p.unclip();
             ui.p.stroke(a.inset(1.0, 1.0), rad, 1.2, rgb(0x93c5fd).alpha(0.30 * boost));
         }
-        DesktopShelfStyle::Pills | DesktopShelfStyle::WaterDroplets | DesktopShelfStyle::Cards => {}
+        DesktopShelfStyle::Pills | DesktopShelfStyle::WaterDroplets | DesktopShelfStyle::Cards | DesktopShelfStyle::EventHorizon => {}
     }
 }
 
-/// Draw the unified left-edge Adaptive Sidebar across all styles (Series I `A–F, H` + Series II `J–P`).
+/// The compositor turns this small layer while the glyph stays upright.
+pub(crate) fn orbit_particles(p: &smooth_compose::Painter, area: Rect, index: u8) {
+    let (x, y) = (area.cx(), area.cy());
+    let phase = 0.12 + f32::from(index) * 0.295;
+    for (angle, radius, size, col) in [(phase, 16.5, 1.6, rgb(0xffca85)), (phase + 0.44, 18.0, 0.95, rgb(0xbbaaff))] {
+        let (sin, cos) = (angle * std::f32::consts::TAU).sin_cos();
+        let (sx, sy) = (x + radius * sin, y - radius * cos);
+        for i in 0..4 {
+            let end = angle - i as f32 * 0.018;
+            p.arc(x, y, radius, size * 0.76, end - 0.018, end, col.alpha(0.66 - i as f32 * 0.16));
+        }
+        p.radial_glow(sx, sy, 4.5, 4.5, col.alpha(0.72));
+        p.circle(sx, sy, size, col);
+    }
+}
+
+fn draw_event_horizon(ui: &mut Ui, stage: RailStage) {
+    let st = ui.st;
+    let a = ui.p.area();
+    let amber = rgb(0xffb775);
+    let pearl = rgb(0xfff0de);
+    let violet = rgb(0x9989ff);
+    let rad = rail_radius(st, a.w, a.h);
+    let active = st.rail_open.or_else(|| (st.rail_preview && st.rail_hover.is_none()).then_some(RailTab::Apps));
+    let focus = st.rail_hover.or(active);
+    let center = focus.and_then(|tab| RailTab::ALL.iter().position(|&t| t == tab));
+    let rows = a.inset(6.0, 10.0);
+    let step = rows.h / RailTab::ALL.len() as f32;
+    let light_y = rows.y + (center.unwrap_or(1) as f32 + 0.5) * step;
+    ui.p.fill_gradient(a, rad, &[(0.0, rgb(0x211725).alpha(0.9)), (0.47, rgb(0x080912).alpha(0.86)), (1.0, rgb(0x171630).alpha(0.84))], false);
+    ui.p.stroke(a.inset(0.7, 0.7), rad, 1.0, amber.alpha(0.44));
+    ui.p.stroke(a.inset(2.7, 2.7), rad-2.0, 0.8, violet.alpha(0.18));
+    // A warm reflection follows the selected row along the leading glass edge.
+    let edge_y = light_y.clamp(a.y + 53.0, a.bottom() - 53.0);
+    ui.p.radial_glow(a.x + 13.0, edge_y, 13.0, 48.0, amber.alpha(0.34));
+    ui.p.fill_gradient(rect(a.x + 1.0, edge_y-32.0, 1.7, 64.0), 0.85, &[(0.0, amber.alpha(0.0)), (0.5, pearl), (1.0, amber.alpha(0.0))], false);
+
+    for (i, tab) in RailTab::ALL.into_iter().enumerate() {
+        let selected = active == Some(tab);
+        let lit = focus == Some(tab);
+        let slot = rect(rows.x, rows.y + i as f32 * step, rows.w, step);
+        let pill = slot.inset(0.0, 3.0);
+        let title = rail_title(tab);
+        if lit {
+            ui.p.fill_gradient(pill, 22.0, &[(0.0, amber.alpha(0.24)), (0.56, amber.alpha(0.1)), (1.0, violet.alpha(0.14))], true);
+            ui.p.stroke(pill, 22.0, 0.95, amber.alpha(0.46));
+        }
+        let s = ui.spot(pill, title, 22.0, Act::RailSelect(tab));
+        s.alt = Act::Open(What::Menu(Menu::DesktopCard));
+        s.role = Role::Toggle(selected);
+
+        // Only the artwork moves. Fixed row bounds keep adjacent targets stable.
+        let pull = if st.reduced_motion() { 0.0 } else {
+            match center.map(|n| n.abs_diff(i)) {
+                Some(0) => 1.0,
+                Some(1) => 0.28,
+                _ => 0.0,
+            }
+        };
+        let x = pill.x + 25.0 + 3.0 * pull;
+        let y = pill.cy();
+        let ring = rect(x - 23.0, y - 23.0, 46.0, 46.0);
+        let glow = if lit { amber } else { violet };
+        ui.p.radial_glow(x, y, 23.0, 23.0, glow.alpha(if lit { 0.79 } else { 0.34 }));
+        ui.p.circle(x, y, 15.6, rgb(0x070710).alpha(0.91));
+        ui.p.ellipse_stroke(x, y, 16.5, 16.5, 0.8, glow.alpha(if lit { 0.84 } else { 0.45 }));
+        if ui.animate_controls {
+            ui.out.sprites.push(Sprite { key: format!("orbit-{tab:?}"), r: ring, draw: Drawn::Orbit(i as u8), badge: None, magnify: false });
+        } else {
+            orbit_particles(ui.p, ring, i as u8);
+        }
+        rail_icon_scaled(ui, tab, ring.center(24.0, 24.0), 14.0, if lit { amber } else { pearl }, 1.0 + 0.26 * pull);
+        if stage != RailStage::Compact {
+            let mut text = pill;
+            text.cut_left(54.0);
+            text.cut_right(12.0);
+            if stage == RailStage::Expanded {
+                let count = rail_count(st, tab).to_string();
+                let width = (ui.p.measure(&count, 10.5, 600) + 12.0).max(21.0);
+                let badge = text.cut_right(width).center(width, 19.0);
+                ui.p.fill(badge, 9.5, if lit { amber } else { Color::WHITE.alpha(0.09) });
+                ui.center(&count, badge, 10.5, 600, if lit { rgb(0x241425) } else { pearl });
+                text.cut_right(4.0);
+            } else if lit {
+                let tip = text.cut_right(12.0);
+                ui.p.circle(tip.cx(), tip.cy(), 2.0, amber);
+            }
+            d_text(ui, title, text, 13.0, if lit { 650 } else { 500 }, if lit { pearl } else { rgb(0xd6d4e7) }, None);
+        }
+    }
+}
+
+/// Draw the unified left-edge Adaptive Sidebar.
 pub fn draw_rail(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let style = st.cfg.desktop.shelf_style;
     let stage = rail_stage(st);
     let compact = stage == RailStage::Compact;
     let expanded = stage == RailStage::Expanded;
+    if style == DesktopShelfStyle::EventHorizon && c.edge.is_none() {
+        draw_event_horizon(ui, stage);
+        return;
+    }
     let neon = style == DesktopShelfStyle::NeonBlade;
     let lantern = style == DesktopShelfStyle::PaperLantern;
     let dark_surf = neon || (c.dark && !lantern) || (is_clear(st) && !lantern);

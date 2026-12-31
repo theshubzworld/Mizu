@@ -791,8 +791,10 @@ impl DesktopOverlay {
         let (w, h) = (self.m.w as f32, self.m.h as f32);
         let depth = if st.cfg.desktop.wall_speed > 0.01 { scene.depth(st) * st.cfg.desktop.wall_intensity } else { 0.0 };
         self.wall_bg.paint(&self.root, &self.gfx, scene, time, depth, |layer| {
-            let bw = (w * 0.62).clamp(480.0, 1440.0).round();
-            let bh = (h * 0.62).clamp(270.0, 860.0).round();
+            // One scale keeps circular features round on portrait and ultrawide displays.
+            let scale = 0.62_f32.min(1440.0 / w).min(860.0 / h);
+            let bw = (w * scale).round().max(1.0);
+            let bh = (h * scale).round().max(1.0);
             layer.paint(bw, bh, 1.0, |p| draw_scene(p, st, rect(0.0, 0.0, bw, bh), scene))?;
             layer.fill_size(w, h)
         })

@@ -1291,3 +1291,6 @@ Playful = Rotaļīgs
 Spring strength = Atsperes spēks
 Motion intensity = Kustības intensitāte
 Parallax depth = Paralakses dziļums
+Black Hole = Melnais caurums
+Eclipse = Aptumsums
+Event Horizon = Event Horizon

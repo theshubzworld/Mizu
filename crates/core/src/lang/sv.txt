@@ -1289,3 +1289,6 @@ Playful = Lekfull
 Spring strength = Fjäderstyrka
 Motion intensity = Rörelseintensitet
 Parallax depth = Parallaxdjup
+Black Hole = Svart hål
+Eclipse = Förmörkelse
+Event Horizon = Event Horizon

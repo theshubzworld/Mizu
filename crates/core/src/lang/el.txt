@@ -1289,3 +1289,6 @@ Playful = Παιχνιδιάρικο
 Spring strength = Ισχύς ελατηρίου
 Motion intensity = Ένταση κίνησης
 Parallax depth = Βάθος παράλλαξης
+Black Hole = Μαύρη τρύπα
+Eclipse = Έκλειψη
+Event Horizon = Event Horizon

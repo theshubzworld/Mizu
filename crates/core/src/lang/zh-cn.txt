@@ -1288,3 +1288,6 @@ Playful = 活泼
 Spring strength = 弹簧强度
 Motion intensity = 动态强度
 Parallax depth = 视差深度
+Black Hole = 黑洞
+Eclipse = 日食
+Event Horizon = Event Horizon

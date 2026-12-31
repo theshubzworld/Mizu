@@ -1290,3 +1290,6 @@ Playful = Грайливий
 Spring strength = Сила пружини
 Motion intensity = Інтенсивність руху
 Parallax depth = Глибина паралакса
+Black Hole = Чорна діра
+Eclipse = Затемнення
+Event Horizon = Event Horizon

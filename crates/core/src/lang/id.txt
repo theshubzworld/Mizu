@@ -1288,3 +1288,6 @@ Playful = Ceria
 Spring strength = Kekuatan pegas
 Motion intensity = Intensitas gerakan
 Parallax depth = Kedalaman paralaks
+Black Hole = Lubang hitam
+Eclipse = Gerhana
+Event Horizon = Event Horizon

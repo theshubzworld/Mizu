@@ -1292,3 +1292,6 @@ Playful = Juguetón
 Spring strength = Fuerza del resorte
 Motion intensity = Intensidad del movimiento
 Parallax depth = Profundidad de paralaje
+Black Hole = Agujero negro
+Eclipse = Eclipse
+Event Horizon = Event Horizon

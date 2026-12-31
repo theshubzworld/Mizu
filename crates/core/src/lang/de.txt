@@ -1285,3 +1285,6 @@ Playful = Verspielt
 Spring strength = Federstärke
 Motion intensity = Bewegungsintensität
 Parallax depth = Parallaxentiefe
+Black Hole = Schwarzes Loch
+Eclipse = Finsternis
+Event Horizon = Event Horizon

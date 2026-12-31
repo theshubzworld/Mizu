@@ -1289,3 +1289,6 @@ Playful = Legende
 Spring strength = Fjederstyrke
 Motion intensity = Bevægelsesintensitet
 Parallax depth = Parallaksedybde
+Black Hole = Sort hul
+Eclipse = Formørkelse
+Event Horizon = Event Horizon

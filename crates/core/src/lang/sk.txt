@@ -1291,3 +1291,6 @@ Playful = Hravý
 Spring strength = Sila pružiny
 Motion intensity = Intenzita pohybu
 Parallax depth = Hĺbka paralaxy
+Black Hole = Čierna diera
+Eclipse = Zatmenie
+Event Horizon = Event Horizon

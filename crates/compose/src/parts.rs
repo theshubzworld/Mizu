@@ -20,6 +20,17 @@ fn v3(x: f32, y: f32) -> Vector3 {
     Vector3 { X: x, Y: y, Z: 0.0 }
 }
 
+/// Rotate a small particle layer around its own center on the compositor.
+pub fn orbit(v: &SpriteVisual, period: Duration) -> Result<()> {
+    let c = v.Compositor()?;
+    let a = c.CreateScalarKeyFrameAnimation()?;
+    a.InsertKeyFrame(0.0, 0.0)?;
+    a.InsertKeyFrameWithEasingFunction(1.0, std::f32::consts::TAU, &c.CreateLinearEasingFunction()?)?;
+    a.SetDuration(span(period))?;
+    a.SetIterationBehavior(AnimationIterationBehavior::Forever)?;
+    v.StartAnimation(h!("RotationAngle"), &a)
+}
+
 /// Move a visual to a place, on a spring or at once.
 pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<()> {
     let v: Visual = v.cast()?;

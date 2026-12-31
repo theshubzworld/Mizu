@@ -1290,3 +1290,6 @@ Playful = Vui nhộn
 Spring strength = Độ nảy của lò xo
 Motion intensity = Cường độ chuyển động
 Parallax depth = Độ sâu thị sai
+Black Hole = Hố đen
+Eclipse = Nhật thực
+Event Horizon = Event Horizon

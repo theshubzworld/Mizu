@@ -1287,3 +1287,6 @@ Playful = Jucăuș
 Spring strength = Forța arcului
 Motion intensity = Intensitatea mișcării
 Parallax depth = Adâncimea paralaxei
+Black Hole = Gaură neagră
+Eclipse = Eclipsă
+Event Horizon = Event Horizon

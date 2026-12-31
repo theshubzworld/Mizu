@@ -21,6 +21,7 @@ pub enum ThemePreset {
     HoneycombSun,
     FireflyHollow,
     PetalCanopy,
+    BlackHole,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -45,7 +46,7 @@ pub struct ThemeSpec {
 }
 
 impl ThemePreset {
-    pub const ALL: [ThemePreset; 16] = [
+    pub const ALL: [ThemePreset; 17] = [
         Self::LiquidLight,
         Self::LiquidDark,
         Self::FramelessAir,
@@ -62,6 +63,7 @@ impl ThemePreset {
         Self::HoneycombSun,
         Self::FireflyHollow,
         Self::PetalCanopy,
+        Self::BlackHole,
     ];
 
     pub fn spec(self) -> ThemeSpec {
@@ -321,6 +323,23 @@ impl ThemePreset {
                 dim_idle: false,
                 shelf_style: Some(DesktopShelfStyle::OrigamiFold),
             },
+            Self::BlackHole => ThemeSpec {
+                preset: self,
+                name: "Black Hole",
+                dark: true,
+                swatch: [rgb(0x080812), rgb(0x1d1e42)],
+                accent_swatch: rgb(0xffbc79),
+                theme: Theme::Dark,
+                glass: Glass::Gradient,
+                gradient: Gradient::Eclipse,
+                blur: 0.66,
+                tint: 0.40,
+                accent: "#ffbc79",
+                desktop_glass: DesktopGlass::Liquid,
+                desktop_fill: 0.34,
+                dim_idle: false,
+                shelf_style: Some(DesktopShelfStyle::EventHorizon),
+            },
             Self::PetalCanopy => ThemeSpec {
                 preset: self,
                 name: "Petal Canopy",
@@ -382,6 +401,7 @@ impl ThemePreset {
             Self::DewdropMoss => (-8, 0.89, 0.82),
             Self::HoneycombSun => (8, 1.02, 0.87),
             Self::FireflyHollow => (-4, 0.82, 1.16),
+            Self::BlackHole => (-9, 0.72, 1.24),
             Self::PetalCanopy => (-2, 0.98, 1.18),
         }
     }
@@ -403,6 +423,7 @@ impl ThemePreset {
         match self {
             Self::AuroraFrost | Self::AuroraPills => LivingWall::Aurora,
             Self::HoneycombSun | Self::FireflyHollow | Self::PetalCanopy => LivingWall::Meadow,
+            Self::BlackHole => LivingWall::BlackHole,
             Self::DewdropMoss => LivingWall::MushroomGrove,
             Self::SakuraDew => LivingWall::SakuraSpirit,
             Self::GhibliSky => LivingWall::StarlitSwing,

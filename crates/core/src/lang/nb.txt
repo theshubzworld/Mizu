@@ -1290,3 +1290,6 @@ Playful = Leken
 Spring strength = Fjærstyrke
 Motion intensity = Bevegelsesintensitet
 Parallax depth = Parallaksedybde
+Black Hole = Svart hull
+Eclipse = Formørkelse
+Event Horizon = Event Horizon

@@ -15,6 +15,8 @@ use smooth_platform::wins::Win;
 use std::rc::Rc;
 
 const PAD: f32 = 18.0;
+const STUDIO_ROW: f32 = 84.0;
+const THEME_GRID_HEIGHT: f32 = ThemePreset::ALL.len().div_ceil(4) as f32 * STUDIO_ROW;
 const TOP: usize = 6;
 const TRANSPORT: f32 = 44.0;
 /// One window among those of an app.
@@ -47,7 +49,7 @@ pub fn size(st: &State, ctx: Ctx, w: &What) -> (f32, f32) {
             Island::Ai => (404.0, (PAD * 2.0 + 34.0 + if plans(st).next().is_none() { 210.0 } else { plans_height(st) }).min(max)),
             Island::Github => (400.0, 260.0),
             Island::ScreenTime => (350.0, PAD * 2.0 + 40.0 + 60.0 + 118.0 + 8.0 + 6.0 * 38.0),
-            Island::Wallpaper => (520.0f32.min((ctx.w - 24.0).max(240.0)), 508.0f32.min(max)),
+            Island::Wallpaper => (520.0f32.min((ctx.w - 24.0).max(240.0)), (THEME_GRID_HEIGHT + 142.0).min(max)),
             Island::Tray => super::quick::tray_size(st, ctx),
             Island::Apps => {
                 let n = st.tasks_on(ctx.monitor).len().saturating_sub(ctx.apps).max(1);
@@ -220,9 +222,9 @@ pub fn draw(ui: &mut Ui, w: &What) {
                 ui.button(foot, Some(g::BRUSH), tr("Appearance settings"), Kind::Normal, Act::Open(What::Settings(Page::Look)));
             }
             let body_h = match st.wall_tab {
-                WallTab::Themes => ThemePreset::ALL.len().div_ceil(4) as f32 * 84.0,
+                WallTab::Themes => THEME_GRID_HEIGHT,
                 WallTab::Wallpapers => {
-                    let cards = LivingWall::ALL.len().div_ceil(4) as f32 * 84.0;
+                    let cards = LivingWall::ALL.len().div_ceil(4) as f32 * STUDIO_ROW;
                     let extra = if st.cfg.desktop.wall_kind != LivingWall::Off { 10.0 + 4.0 * 44.0 } else { 10.0 + 44.0 };
                     cards + extra
                 }
@@ -892,7 +894,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         WallTab::Themes => {
             let first = ui.out.spots.len();
             for chunk in ThemePreset::ALL.chunks(4) {
-                let row = a.cut_top(84.0);
+                let row = a.cut_top(STUDIO_ROW);
                 for (&preset, cell) in chunk.iter().zip(row.columns(4, 8.0)) {
                     super::settings::draw_theme_card(ui, preset, cell.inset(0.0, 4.0));
                 }
@@ -902,7 +904,7 @@ pub fn body(ui: &mut Ui, w: &What) {
         WallTab::Wallpapers => {
             let first = ui.out.spots.len();
             for chunk in LivingWall::ALL.chunks(4) {
-                let row = a.cut_top(84.0);
+                let row = a.cut_top(STUDIO_ROW);
                 for (&kind, cell) in chunk.iter().zip(row.columns(4, 8.0)) {
                     let label = if kind == LivingWall::Off { tr("Off") } else { super::settings::wall_name(kind) };
                     super::settings::draw_wall_card(ui, kind, label, cell.inset(0.0, 4.0));

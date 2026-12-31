@@ -1289,3 +1289,6 @@ Playful = Eğlenceli
 Spring strength = Yay gücü
 Motion intensity = Hareket yoğunluğu
 Parallax depth = Paralaks derinliği
+Black Hole = Kara delik
+Eclipse = Tutulma
+Event Horizon = Event Horizon

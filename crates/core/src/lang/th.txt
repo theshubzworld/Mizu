@@ -1290,3 +1290,6 @@ Playful = สนุกสนาน
 Spring strength = แรงสปริง
 Motion intensity = ความเข้มของการเคลื่อนไหว
 Parallax depth = ความลึกพารัลแลกซ์
+Black Hole = หลุมดำ
+Eclipse = คราส
+Event Horizon = Event Horizon

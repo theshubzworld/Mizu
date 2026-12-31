@@ -1292,3 +1292,6 @@ Playful = Razigrano
 Spring strength = Jačina opruge
 Motion intensity = Intenzitet kretanja
 Parallax depth = Dubina paralakse
+Black Hole = Crna rupa
+Eclipse = Pomrčina
+Event Horizon = Event Horizon

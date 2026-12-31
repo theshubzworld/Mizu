@@ -1,6 +1,5 @@
 //! Code-driven Smart Living Wallpapers rendered natively on Direct2D.
-//! Supports 6 procedural worlds (`Aurora`, `Meadow`, `Sakura`, `Horizon`, `Constellation`, `Caustics`)
-//! that automatically adapt to every Smooth theme, playing album art, time of day, live 5-band music
+//! Procedural worlds adapt to every Smooth theme, playing album art, time of day, live 5-band music
 //! audio, live weather (rain/snow/sunbeams), and subtle 3D mouse parallax.
 use crate::state::State;
 use smooth_compose::Painter;
@@ -112,7 +111,19 @@ fn shift_hue(c: Color, deg: f32, sat_mult: f32, lit_delta: f32) -> Color {
 }
 
 /// Compute a harmonious, theme- and context-aware wallpaper palette.
-pub fn resolve_palette(st: &State) -> WallPalette {
+fn resolve_palette(st: &State, kind: LivingWall) -> WallPalette {
+    let mut pal = theme_palette(st);
+    if kind == LivingWall::BlackHole {
+        // Keep the sky dark with light presets and daylight colors. The disk
+        // and nebula still pick up the dynamic primary and secondary hues.
+        pal.bg_top = rgb(0x03040c);
+        pal.bg_bot = rgb(0x090919);
+        pal.dark = true;
+    }
+    pal
+}
+
+fn theme_palette(st: &State) -> WallPalette {
     let dark = st.pal.dark;
     let base_accent = match st.cfg.desktop.wall_color {
         WallColorMode::Album => st.cover.as_ref().and_then(|c| c.2).unwrap_or(st.pal.accent),
@@ -172,7 +183,7 @@ fn time_of_day_palette(hour: f32, accent: Color) -> WallPalette {
 
 /// Perceived luminance of the active Smart Wallpaper so glass cards stay contrast-safe.
 pub fn estimated_luma(st: &State) -> f32 {
-    let p = resolve_palette(st);
+    let p = resolve_palette(st, resolve_kind(st).unwrap_or(LivingWall::Off));
     let mid = mix(p.bg_top, p.bg_bot, 0.5);
     (0.2126 * mid.r + 0.7152 * mid.g + 0.0722 * mid.b).clamp(0.0, 1.0)
 }
@@ -213,7 +224,8 @@ impl Scene {
 }
 
 pub fn scene(st: &State) -> Option<Scene> {
-    Some(Scene(resolve_kind(st)?, resolve_palette(st), ThemePreset::current(&st.cfg)))
+    let kind = resolve_kind(st)?;
+    Some(Scene(kind, resolve_palette(st, kind), ThemePreset::current(&st.cfg)))
 }
 
 pub fn draw_live(p: &mut Painter, st: &State, area: Rect) {
@@ -314,7 +326,7 @@ pub fn draw_pill_thumb(p: &mut Painter, st: &State, area: Rect) {
     let x1 = area.right() - rad * 0.65;
     let cy = area.cy();
     if let Some(kind) = resolve_kind(st) {
-        let pal = resolve_palette(st);
+        let pal = resolve_palette(st, kind);
         p.fill_gradient(area, rad, &[(0.0, pal.bg_top), (1.0, pal.bg_bot)], true);
         // Inner soft radial glows kept strictly inside the capsule so nothing clips outside rounded corners.
         p.radial_glow(x0 + (x1 - x0) * 0.24, cy - area.h * 0.08, area.h * 0.56, area.h * 0.44, pal.primary.alpha(0.55));
@@ -392,6 +404,7 @@ pub fn draw_pill_thumb(p: &mut Painter, st: &State, area: Rect) {
                 p.ellipse(x0 + (x1 - x0) * 0.36, cy - 1.5, 5.5, 2.4, rgb(0xf97316).alpha(0.92));
                 p.ellipse(x0 + (x1 - x0) * 0.68, cy + 2.5, 5.0, 2.2, rgb(0xfef3c7).alpha(0.90));
             }
+            LivingWall::BlackHole => super::black_hole::miniature(p, area),
             LivingWall::MushroomGrove => {
                 for (ux, col) in [(0.26, rgb(0x2dd4bf)), (0.76, rgb(0xa78bfa))] {
                     let gx = x0 + (x1 - x0) * ux;
@@ -453,6 +466,7 @@ fn preview_palette(kind: LivingWall, pal: &Palette) -> WallPalette {
         LivingWall::TwilightRooftop => WallPalette { bg_top: rgb(0x1b1538), bg_bot: rgb(0x5b284c), primary: rgb(0xa78bfa), secondary: rgb(0x38bdf8), glow: rgb(0xfde68a), dark: true },
         LivingWall::CoastalTrain => WallPalette { bg_top: rgb(0x312e68), bg_bot: rgb(0xf48fb1), primary: rgb(0xf472b6), secondary: rgb(0xfdba74), glow: rgb(0xfffbeb), dark: true },
         LivingWall::KoiPond => WallPalette { bg_top: rgb(0x081c24), bg_bot: rgb(0x0f343d), primary: rgb(0x14b8a6), secondary: rgb(0x38bdf8), glow: rgb(0x99f6e4), dark: true },
+        LivingWall::BlackHole => WallPalette { bg_top: rgb(0x05050e), bg_bot: rgb(0x10132a), primary: rgb(0xffbc79), secondary: rgb(0x7978e6), glow: rgb(0xffeed8), dark: true },
         LivingWall::MushroomGrove => WallPalette { bg_top: rgb(0x071a18), bg_bot: rgb(0x132f2b), primary: rgb(0x2dd4bf), secondary: rgb(0xa78bfa), glow: rgb(0xa7f3d0), dark: true },
         _ => WallPalette { bg_top: rgb(0x0e1324), bg_bot: rgb(0x19233c), primary: pal.accent, secondary: rgb(0x2dd4bf), glow: rgb(0xbae6fd), dark: true },
     }
@@ -473,6 +487,7 @@ fn draw_world(p: &mut Painter, kind: LivingWall, a: Rect, d: &DrawCtx) {
         LivingWall::TwilightRooftop => super::wallpaper_art::draw_twilight_rooftop(p, a, d),
         LivingWall::CoastalTrain => super::wallpaper_art::draw_coastal_train(p, a, d),
         LivingWall::KoiPond => super::wallpaper_art::draw_koi_pond(p, a, d),
+        LivingWall::BlackHole => super::black_hole::draw(p, a, d),
         LivingWall::MushroomGrove => super::wallpaper_art::draw_mushroom_grove(p, a, d),
         LivingWall::Off | LivingWall::Auto => {}
     }
@@ -904,6 +919,25 @@ mod tests {
             assert_ne!(resolved, Some(LivingWall::Off));
             assert_ne!(resolved, Some(LivingWall::Auto));
         }
+    }
+
+    #[test]
+    fn black_hole_follows_auto_and_respects_manual_wallpapers() {
+        let mut st = crate::ui::tests::state();
+        st.cfg.desktop.wall_kind = LivingWall::Auto;
+        ThemePreset::BlackHole.apply(&mut st.cfg);
+        st.cfg = smooth_core::config::Config::parse(&st.cfg.text().unwrap());
+        assert_eq!(ThemePreset::current(&st.cfg), Some(ThemePreset::BlackHole));
+        assert_eq!(resolve_kind(&st), Some(LivingWall::BlackHole));
+        for kind in [LivingWall::Off, LivingWall::KoiPond, LivingWall::BlackHole] {
+            st.cfg.desktop.wall_kind = kind;
+            ThemePreset::LiquidLight.apply(&mut st.cfg);
+            assert_eq!(resolve_kind(&st), (kind != LivingWall::Off).then_some(kind));
+            ThemePreset::BlackHole.apply(&mut st.cfg);
+            assert_eq!(st.cfg.desktop.wall_kind, kind);
+        }
+        st.pal.dark = false;
+        assert!(estimated_luma(&st) < 0.1);
     }
 
     #[test]

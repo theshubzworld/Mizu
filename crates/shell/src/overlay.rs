@@ -716,7 +716,7 @@ impl Overlay {
                             }
                         }
                         if *i == Island::Apps {
-                            s.page.turn(&cx, panel.as_ref().is_some_and(|p| p.what == What::Start))?;
+                            s.page.start_open(panel.as_ref().is_some_and(|p| p.what == What::Start))?;
                         }
                         painted
                     };
@@ -728,6 +728,9 @@ impl Overlay {
                     let slides = *i == Island::Pill && what == What::Island(*i);
                     let make = || -> Result<(Surface, Carrier)> {
                         let s = Surface::new(&cx, &self.style, size, &what, *r, grow)?;
+                        if *i == Island::Apps {
+                            s.page.start_open(panel.as_ref().is_some_and(|p| p.what == What::Start))?;
+                        }
                         let c = Carrier::new(&self.gfx, &s.glass)?;
                         self.bars.Children()?.InsertAtTop(&c.visual)?;
                         Ok((s, c))

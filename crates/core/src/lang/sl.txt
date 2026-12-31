@@ -1291,3 +1291,6 @@ Playful = Igriv
 Spring strength = Moč vzmeti
 Motion intensity = Intenzivnost gibanja
 Parallax depth = Globina paralakse
+Black Hole = Črna luknja
+Eclipse = Mrk
+Event Horizon = Event Horizon

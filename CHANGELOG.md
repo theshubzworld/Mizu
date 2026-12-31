@@ -2,6 +2,12 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.7
+
+- Added the 17th Theme Studio preset: **Black Hole**, pairing Eclipse glass and amber highlights with a moving accretion disk and violet star field (`EventHorizon` shelf style and `BlackHole` living wallpaper).
+- Added 11 living glass Start button designs (`Liquid Drop`, `Core Ring`, `Flow Curve`, `Edge Fold`, `Infinity Flow`, `Light Halo`, `Spiral Core`, `Beam Circle`, `Orbit Dot`, `Fluid X`, and `Wave Motion`) with zero-CPU DirectComposition breathing and dual-surface hover/open/press light transitions.
+- Replaced the Start button setting with a live animated preview gallery in **Settings → Search & Start → Start button** alongside `Mizu`, `Squares`, `Picture…`, and `No button`.
+
 ## 1.0.5
 
 - Theme Studio previews all 16 themes after an 80 ms hover. Glass, shadows and wallpaper fade together. Clicking keeps the preview and adds a brief highlight.

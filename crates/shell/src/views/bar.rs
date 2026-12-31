@@ -1035,6 +1035,15 @@ pub fn titles(st: &State, ctx: Ctx) -> (f32, f32) {
     }
 }
 
+pub(super) fn start_picture(st: &State, style: StartButton) -> Drawn {
+    match style {
+        StartButton::Squares => Drawn::Squares,
+        StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
+        s if s.is_living() => Drawn::StartMark(s),
+        _ => Drawn::Mark,
+    }
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let (c, edge) = (f.c, edge(st));
     let icon = st.cfg.bar.icon_size;
@@ -1046,15 +1055,14 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     if start != StartButton::Hidden || !st.cfg.general.win_key || tasks.is_empty() {
         f.add(SLOT, |ui, r| {
             let a = cell(r, edge, 36.0, 32.0);
-            let draw = match start {
-                StartButton::Squares => Drawn::Squares,
-                StartButton::Picture => st.cfg.bar.icons.get(START).and_then(|p| st.icon(p)).map_or(Drawn::Mark, |b| Drawn::Icon(b, 1.0)),
-                _ => Drawn::Mark,
-            };
-            ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, badge: None, magnify: true });
+            let draw = start_picture(st, start);
+            ui.out.sprites.push(Sprite { key: START.into(), r: a.center(icon, icon), draw, badge: None, magnify: false });
             let s = ui.spot(a, tr("Start"), 11.0, Act::Toggle(What::Start));
             s.alt = Act::Open(What::Menu(Menu::System));
             s.pic = Some(START.into());
+            if start.is_living() && !st.reduced_motion() {
+                s.glow = None; // The internal light replaces the standard app hover plate and click ripple.
+            }
         });
     }
     let n = tasks.len().min(ctx.apps);

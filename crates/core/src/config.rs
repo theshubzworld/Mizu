@@ -31,7 +31,7 @@ choice!(
     DesktopGlass { Auto, Liquid, Frosted, Clear, Solid }
 );
 choice!(
-    /// Visual layout style for desktop shelves: 16 adaptive left-side sidebar designs (A–P) or classic draggable `Cards`.
+    /// Visual layout style for desktop shelves: 17 adaptive left-side sidebar designs or classic draggable `Cards`.
     DesktopShelfStyle {
         Spine,
         LiquidWave,
@@ -49,12 +49,13 @@ choice!(
         HaloRings,
         PaperLantern,
         NeonBlade,
+        EventHorizon,
         Cards
     }
 );
 choice!(
     /// Code-driven animated living wallpaper mounted behind desktop shelves and widgets.
-    LivingWall { Off, Auto, Aurora, Meadow, Sakura, Horizon, Constellation, Caustics, SakuraSpirit, StarlitSwing, TwilightRooftop, CoastalTrain, KoiPond, MushroomGrove }
+    LivingWall { Off, Auto, Aurora, Meadow, Sakura, Horizon, Constellation, Caustics, SakuraSpirit, StarlitSwing, TwilightRooftop, CoastalTrain, KoiPond, MushroomGrove, BlackHole }
 );
 choice!(
     /// How a Smart Living Wallpaper chooses its live color palette.
@@ -203,7 +204,7 @@ choice!(
     DateShows { Day, Windows, Full, Off }
 );
 choice!(Glass { Live, Gradient, Wallpaper, Solid });
-choice!(Gradient { Accent, Aurora, Midnight, Sunset, Forest, Rose, Ocean, Slate, Sakura, Sky, Matcha, Starlight, Moss, Honey, Firefly, Petal });
+choice!(Gradient { Accent, Aurora, Midnight, Sunset, Forest, Rose, Ocean, Slate, Sakura, Sky, Matcha, Starlight, Moss, Honey, Firefly, Petal, Eclipse });
 
 impl Gradient {
     /// Three diagonal gradient stops tinted for the active dark/light theme and opacity strength.
@@ -252,6 +253,8 @@ impl Gradient {
             (Gradient::Honey, false) => (rgb(0xffefc2), rgb(0xffe7ad), rgb(0xfff5d6)),
             (Gradient::Firefly, true) => (rgb(0x0e261b), rgb(0x1b3015), rgb(0x0f1e14)),
             (Gradient::Firefly, false) => (rgb(0xe0f8ce), rgb(0xd6f6df), rgb(0xedf8cf)),
+            (Gradient::Eclipse, true) => (rgb(0x261d29), rgb(0x100f1c), rgb(0x151b34)),
+            (Gradient::Eclipse, false) => (rgb(0xffe7cf), rgb(0xeee7fa), rgb(0xdce5ff)),
             (Gradient::Petal, true) => (rgb(0x32183b), rgb(0x21203e), rgb(0x281730)),
             (Gradient::Petal, false) => (rgb(0xf6d8ff), rgb(0xe3eeff), rgb(0xf3dcff)),
         };
@@ -270,6 +273,7 @@ impl Gradient {
             Gradient::Moss => Some(rgb(0x86efac).alpha(a)),
             Gradient::Honey => Some(rgb(0xfde68a).alpha(a)),
             Gradient::Firefly => Some(rgb(0xbef264).alpha(a)),
+            Gradient::Eclipse => Some(rgb(0xffcf9e).alpha(a)),
             Gradient::Petal => Some(rgb(0xf5d0fe).alpha(a)),
             _ => None,
         }
@@ -297,6 +301,7 @@ impl Gradient {
             Gradient::Moss => (rgb(0x4ade80), rgb(0x10b981)),
             Gradient::Honey => (rgb(0xfcd34d), rgb(0xf59e0b)),
             Gradient::Firefly => (rgb(0xa3e635), rgb(0x15803d)),
+            Gradient::Eclipse => (rgb(0xffb16b), rgb(0x7978e6)),
             Gradient::Petal => (rgb(0xf0abfc), rgb(0x93c5fd)),
         }
     }
@@ -349,8 +354,77 @@ choice!(
 );
 choice!(
     /// What the Start button looks like. `Picture`: the one chosen for it under `icons`.
-    StartButton { Smooth, Squares, Picture, Hidden }
+    StartButton {
+        Smooth,
+        Squares,
+        LiquidDrop,
+        CoreRing,
+        FlowCurve,
+        EdgeFold,
+        InfinityFlow,
+        LightHalo,
+        SpiralCore,
+        BeamCircle,
+        OrbitDot,
+        FluidX,
+        WaveMotion,
+        Picture,
+        Hidden
+    }
 );
+
+impl StartButton {
+    /// The 11 living glass Start button designs (concepts 1, 2, 4, 5, 6, 8, 10, 12, 14, 15, 16).
+    pub const LIVING: [StartButton; 11] = [
+        Self::LiquidDrop,
+        Self::CoreRing,
+        Self::FlowCurve,
+        Self::EdgeFold,
+        Self::InfinityFlow,
+        Self::LightHalo,
+        Self::SpiralCore,
+        Self::BeamCircle,
+        Self::OrbitDot,
+        Self::FluidX,
+        Self::WaveMotion,
+    ];
+
+    /// Whether this Start button uses a procedural living glass mark with breathing motion.
+    pub fn is_living(self) -> bool {
+        matches!(
+            self,
+            Self::LiquidDrop
+                | Self::CoreRing
+                | Self::FlowCurve
+                | Self::EdgeFold
+                | Self::InfinityFlow
+                | Self::LightHalo
+                | Self::SpiralCore
+                | Self::BeamCircle
+                | Self::OrbitDot
+                | Self::FluidX
+                | Self::WaveMotion
+        )
+    }
+
+    /// Display name for the living Start button presets.
+    pub fn living_name(self) -> &'static str {
+        match self {
+            Self::LiquidDrop => "Liquid Drop",
+            Self::CoreRing => "Core Ring",
+            Self::FlowCurve => "Flow Curve",
+            Self::EdgeFold => "Edge Fold",
+            Self::InfinityFlow => "Infinity Flow",
+            Self::LightHalo => "Light Halo",
+            Self::SpiralCore => "Spiral Core",
+            Self::BeamCircle => "Beam Circle",
+            Self::OrbitDot => "Orbit Dot",
+            Self::FluidX => "Fluid X",
+            Self::WaveMotion => "Wave Motion",
+            _ => "",
+        }
+    }
+}
 choice!(StartSize { Small, Normal, Large });
 choice!(Engine { Google, DuckDuckGo, Bing, Brave, Qwant, Startpage, Ecosia, Kagi, Own });
 

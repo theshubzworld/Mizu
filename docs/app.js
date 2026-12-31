@@ -1,6 +1,6 @@
 (() => {
   const REPO = 'theshubzworld/Mizu';
-  const FALLBACK_VERSION = 'v1.0.5';
+  const FALLBACK_VERSION = 'v1.0.7';
   const THEME_KEY = 'mizu-site-theme';
 
   // 1. 4-Theme Light & Dark Website Switcher (paper, matcha, dark, espresso)
@@ -237,17 +237,22 @@
     });
   }
 
-  // 3. Real Rendered Mizu Screenshot & All-16-Themes Showcase Switcher
+  // 3. Real Rendered Mizu Screenshot & Theme Showcase Switcher
   const SHOTS = {
     themes: {
       src: './assets/shot-themes.png',
-      alt: 'Mizu Theme Studio in Liquid Light showing all 16 presets',
+      alt: 'Mizu Theme Studio in Liquid Light',
       caption: 'Real Direct2D render: Settings → Appearance in Liquid Light over its volumetric living wallpaper.',
+    },
+    'black-hole': {
+      src: './assets/themes/black-hole.jpg',
+      alt: 'The Mizu dock below a black hole surrounded by luminous golden gas and violet stars',
+      caption: 'Black Hole pairs the Eclipse glass gradient with an orbiting accretion disk and a star field that responds to the pointer.',
     },
     grid16: {
       src: './assets/themes-all-16.jpg',
-      alt: 'All 16 Mizu themes rendered with their Smart Living Wallpapers',
-      caption: 'All 16 Mizu themes with their matched Smart Living Wallpapers — select a theme or open the image to zoom in.',
+      alt: 'The original 16 Mizu themes rendered with their Smart Living Wallpapers',
+      caption: 'The original 16 Mizu themes with their matched Smart Living Wallpapers — select a theme or open the image to zoom in.',
     },
     bar: {
       src: './assets/shot-bar.png',
@@ -290,7 +295,7 @@
     }
     const slug = button.dataset.mizuTheme;
     const label = button.textContent.trim();
-    const shot = SHOTS[button.dataset.shot] || {
+    const shot = SHOTS[button.dataset.shot || slug] || {
       src: './assets/themes/' + slug + '.jpg',
       alt: label + ' with its matching Mizu wallpaper, dock and Quick Settings',
       caption: label + ' · Smart Living Wallpaper, floating dock and glass Quick Settings.',

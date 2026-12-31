@@ -1291,3 +1291,6 @@ Playful = Ludique
 Spring strength = Force du ressort
 Motion intensity = Intensité du mouvement
 Parallax depth = Profondeur de parallaxe
+Black Hole = Trou noir
+Eclipse = Éclipse
+Event Horizon = Event Horizon

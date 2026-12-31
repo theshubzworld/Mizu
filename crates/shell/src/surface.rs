@@ -1,5 +1,7 @@
 //! A piece of glass together with what is in it. Painting happens only here; everything that
 //! moves is handed to the compositor.
+mod start_light;
+
 use crate::controls::{self, Controls, Roller};
 use crate::state::{Act, Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
@@ -285,7 +287,7 @@ impl Body {
                 let r = px(s.r, k);
                 let was = old.remove(&s.key);
                 let fresh = was.is_none();
-                let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
+                let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None, light: None });
                 let changed = live.sprite.draw != s.draw || live.sprite.r.w != s.r.w || live.sprite.r.h != s.r.h;
                 if live.pic.is_none() {
                     let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
@@ -319,6 +321,7 @@ impl Body {
                     }
                 }
                 glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
+                live.sync_light(cx, s, fresh || changed)?;
                 live.sprite = s.clone();
                 self.sprites.insert(s.key.clone(), live);
             }
@@ -343,14 +346,22 @@ impl Body {
         let rest = cx.motion.feedback();
         if let Some(old) = self.hovered_pic.take() {
             if let Some(live) = self.sprites.get(&old) {
+                if let Some(light) = &live.light {
+                    light.change(|s| s.hovered = false)?;
+                }
                 live.mini_dock(cx, false, px(live.sprite.r, cx.scale))?;
             }
-            if let Some((_, l)) = self.sprites.get(&old).and_then(|s| s.pic.as_ref()) {
+            if let Some((_, l)) = self.sprites.get(&old).filter(|s| s.light.is_none()).and_then(|s| s.pic.as_ref()) {
                 scale(&l.visual, None, 1.0, rest, Duration::ZERO)?;
                 go(&l.visual, h!("Offset.Y"), None, 0.0, rest, Duration::ZERO)?;
             }
         }
         if let Some(new) = key {
+            if let Some(light) = self.sprites.get(new).and_then(|s| s.light.as_ref()) {
+                light.change(|s| s.hovered = true)?;
+                self.hovered_pic = Some(new.to_string());
+                return Ok(());
+            }
             if let Some((_, l)) = self.sprites.get(new).and_then(|s| s.pic.as_ref()) {
                 if !cx.motion.reduced {
                     let live = &self.sprites[new];
@@ -524,6 +535,7 @@ struct Live {
     dot: Option<Frame>,
     /// On the picture, and a part of it, so it grows and hops along. Painted apart, for it reaches over the edge.
     badge: Option<Layer>,
+    light: Option<start_light::Light>,
 }
 impl Live {
     /// The miniature dock's accent dot stretches into a pill on hover.
@@ -603,7 +615,6 @@ pub struct Page {
     sprites: HashMap<String, Live>,
     /// On their way out: from where to take them, and when.
     gone: Vec<(ContainerVisual, Visual, Instant)>,
-    turned: bool,
     /// Follows the pointer, so it is not told where to be.
     held: Option<String>,
     landing: Option<Frame>,
@@ -641,7 +652,6 @@ impl Page {
             verse: None,
             sprites: HashMap::new(),
             gone: vec![],
-            turned: false,
             held: None,
             landing: None,
             out: Out::default(),
@@ -899,7 +909,7 @@ impl Page {
             let r = px(s.r, k);
             let was = old.remove(&s.key);
             let fresh = was.is_none();
-            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None });
+            let mut live = was.unwrap_or(Live { sprite: s.clone(), pic: None, dot: None, badge: None, light: None });
             let q = r.h / 2.0;
             match &s.draw {
                 Drawn::Dot(col) => {
@@ -933,7 +943,7 @@ impl Page {
                     let (holder, l) = live.pic.as_ref().unwrap();
                     if fresh || changed || l.stale() {
                         // Twice the pixels where the picture may grow.
-                        let more = if s.magnify { 2.0 } else { 1.0 };
+                        let more = if s.magnify || s.key == views::bar::START { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
                             draw_sprite(p, &cx.st.pal, &s.draw, a)
@@ -943,10 +953,21 @@ impl Page {
                         holder.SetSize(Vector2 { X: r.w, Y: r.h })?;
                     }
                     let pill_icon = matches!(s.draw, Drawn::Cover(_) | Drawn::CopyStatus(_));
-                    if fresh {
-                        // It stands on the edge of the screen; the mark turns around its middle.
-                        let ground = if pill_icon || s.draw.turns() { (0.5, 0.5) } else { edge.anchor() };
+                    let start = s.key == views::bar::START;
+                    if fresh || changed {
+                        let ground = if pill_icon || start || matches!(s.draw, Drawn::Orbit(_)) { (0.5, 0.5) } else { edge.anchor() };
                         l.visual.SetCenterPoint(Vector3 { X: r.w * ground.0, Y: r.h * ground.1, Z: 0.0 })?;
+                    }
+                    if let Drawn::Orbit(index) = s.draw {
+                        if fresh {
+                            smooth_compose::parts::orbit(&l.visual, Duration::from_millis(8200 + 1450 * u64::from(index)))?;
+                        }
+                    }
+                    if let Drawn::Rail(_, _, _, factor) = s.draw {
+                        if fresh || changed {
+                            holder.SetCenterPoint(Vector3 { X: r.w * 0.5, Y: r.h * 0.5, Z: 0.0 })?;
+                            scale(holder, None, factor, cx.motion.feedback().filter(|_| !fresh), Duration::ZERO)?;
+                        }
                     }
                     if fresh && s.magnify {
                         let ground = edge.anchor();
@@ -972,8 +993,11 @@ impl Page {
                         }
                     } else if fresh && !first {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
-                        scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        if !start {
+                            scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
+                        }
                     }
+                    live.sync_light(cx, s, fresh || changed)?;
                 }
             }
             live.wear(cx, s)?;
@@ -981,10 +1005,13 @@ impl Page {
             self.sprites.insert(s.key.clone(), live);
         }
         let out = cx.motion.popover();
-        for (_, l) in old {
+        for (key, l) in old {
+            let start = key == views::bar::START;
             let v: Visual = match (&l.pic, &l.dot) {
                 (Some((holder, l)), _) => {
-                    zoom(&l.visual, None, 0.4, out)?;
+                    if !start {
+                        zoom(&l.visual, None, 0.4, out)?;
+                    }
                     holder.cast()?
                 }
                 (_, Some(d)) => d.visual.cast()?,
@@ -1068,6 +1095,9 @@ impl Page {
 
     /// Let a picture feel what happened to it.
     pub fn poke(&self, cx: &Cx, key: &str, p: Poke) -> Result<()> {
+        if key == views::bar::START {
+            return self.start_light(|s| s.pressed = matches!(p, Poke::Down));
+        }
         if let Some((_, l)) = self.sprites.get(key).and_then(|l| l.pic.as_ref()) {
             let up = |by: f32| cx.st.cfg.bar.edge.inward(by * cx.scale);
             let v: Visual = l.visual.cast()?;
@@ -1082,6 +1112,9 @@ impl Page {
             };
         }
         let Some(b) = &self.body else { return Ok(()) };
+        if let Some(light) = b.sprites.get(key).and_then(|l| l.light.as_ref()) {
+            return light.change(|s| s.pressed = matches!(p, Poke::Down));
+        }
         let Some((_, l)) = b.sprites.get(key).and_then(|l| l.pic.as_ref()) else { return Ok(()) };
         if cx.motion.reduced {
             return Ok(());
@@ -1106,6 +1139,9 @@ impl Page {
     pub fn emerge(&self, cx: &Cx, at: f32, after: Duration) -> Result<()> {
         let edge = cx.st.cfg.bar.edge;
         let (x, y) = edge.inward(-30.0 * cx.scale);
+        if let Some((holder, _)) = self.sprites.get(views::bar::START).and_then(|l| l.pic.as_ref()) {
+            fade(holder, Some(0.0), 1.0, cx.motion.content_in(), after)?;
+        }
         for l in self.sprites.values().filter(|l| l.sprite.magnify) {
             let Some((_, p)) = &l.pic else { continue };
             let far = (edge.turn(l.sprite.r.center_point()).0 - at).abs();
@@ -1117,19 +1153,22 @@ impl Page {
         }
         Ok(())
     }
-    /// The mark lies on its side while Start is open.
-    pub fn turn(&mut self, cx: &Cx, on: bool) -> Result<()> {
-        if std::mem::replace(&mut self.turned, on) == on {
-            return Ok(());
+    fn start_light(&self, edit: impl FnOnce(&mut start_light::State)) -> Result<()> {
+        if let Some(light) = self.sprites.get(views::bar::START).and_then(|s| s.light.as_ref()) {
+            light.change(edit)?;
         }
-        match self.sprites.values().find(|l| l.sprite.draw.turns()).and_then(|l| l.pic.as_ref()) {
-            Some((_, l)) => go(&l.visual, h!("RotationAngleInDegrees"), None, if on { 90.0 } else { 0.0 }, cx.motion.panel(), Duration::ZERO),
-            None => Ok(()),
-        }
+        Ok(())
+    }
+
+    pub fn start_open(&self, open: bool) -> Result<()> {
+        self.start_light(|s| s.open = open)
     }
 
     /// A place gives way under the finger and lights up from there; `None` when it is let go.
     pub fn press(&mut self, cx: &Cx, p: Place, at: Option<(f32, f32)>) -> Result<()> {
+        if self.spot(p).is_some_and(|s| s.pic.as_deref() == Some(views::bar::START) && s.glow.is_none()) {
+            return Ok(());
+        }
         match p {
             Place::Chrome(i) => self.controls.press(cx, i, at.is_some())?,
             Place::Body(i) => {
@@ -1274,6 +1313,8 @@ impl Page {
     }
 
     pub fn hover(&mut self, cx: &Cx, p: Option<Place>) -> Result<()> {
+        let over_start = p.and_then(|place| self.spot(place)?.pic.as_deref()) == Some(views::bar::START);
+        self.start_light(|s| s.hovered = over_start)?;
         let k = cx.scale;
         let glow = p.and_then(|p| self.spot(p).and_then(|s| Some((p, s.r, s.glow?))));
         let body_pic = match p {
@@ -1714,7 +1755,7 @@ mod tests {
         let mut surface = Surface::new(&cx, &style, (ctx.w, ctx.h), &w, rect(0., 0., 160., 220.), (0., 0.))?;
         let icon = |page: &Page| page.sprites["rail-Apps"].pic.as_ref().unwrap().0.clone();
         let first = icon(&surface.page);
-        for layout in [DesktopShelfStyle::BentoGrid, DesktopShelfStyle::HaloRings, DesktopShelfStyle::Docked] {
+        for layout in [DesktopShelfStyle::BentoGrid, DesktopShelfStyle::EventHorizon, DesktopShelfStyle::HaloRings, DesktopShelfStyle::Docked] {
             st.cfg.desktop.shelf_style = layout;
             let cx = Cx { gfx, st: &st, motion, ctx, scale: 1., lens: &lens };
             let (width, height) = views::desktop::rail_size(&st);
@@ -1739,7 +1780,7 @@ mod tests {
         let style = GlassStyle::new(gfx, smooth_compose::Backdrop::Solid, 1.0, (0.4, 0.5), (0.0, 1.0))?;
         let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
         let mut surface = Surface::new(&cx, &style, (ctx.w, ctx.h), &w, rect(0., 0., 480., 460.), (0.5, 0.5))?;
-        for preset in [ThemePreset::LiquidDark, ThemePreset::FramelessAir, ThemePreset::PetalCanopy] {
+        for preset in [ThemePreset::LiquidDark, ThemePreset::FramelessAir, ThemePreset::BlackHole] {
             preset.apply(&mut st.cfg);
             st.colour(preset.spec().dark, preset.spec().accent_swatch);
             let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
@@ -1750,17 +1791,17 @@ mod tests {
             surface.redo(&cx, &next)?;
             let body = surface.page.body.as_ref().unwrap();
             assert_eq!(body.hovered_pic, body.out.spots[i].pic);
-            assert_eq!(body.sprites.len(), 16);
+            assert_eq!(body.sprites.len(), ThemePreset::ALL.len());
         }
         assert_eq!(surface.old.len(), 3);
         let cx = Cx { gfx, st: &st, motion, ctx, scale: 1.0, lens: &lens };
-        surface.page.confirm_theme(&cx, ThemePreset::PetalCanopy)?;
+        surface.page.confirm_theme(&cx, ThemePreset::BlackHole)?;
         assert_eq!(surface.page.gone.len(), 1);
         surface.tick(Instant::now() + Duration::from_secs(1));
         assert!(surface.old.is_empty() && surface.page.gone.is_empty());
         let cx = Cx { motion: Motion { reduced: true, ..motion }, ..cx };
         surface.redo(&cx, &style)?;
-        surface.page.confirm_theme(&cx, ThemePreset::PetalCanopy)?;
+        surface.page.confirm_theme(&cx, ThemePreset::BlackHole)?;
         assert!(surface.old.is_empty() && surface.page.gone.is_empty());
         assert!(surface.page.body.as_ref().unwrap().sprites.is_empty());
         Ok(())
@@ -1783,7 +1824,7 @@ mod tests {
             let mut body = Body::new(&cx, &host, rect(0.0, 0.0, 480.0, 380.0), 720.0, None)?;
             for tab in [WallTab::Themes, WallTab::Wallpapers, WallTab::Shelves] {
                 st.wall_tab = tab;
-                for (i, reduced) in [(0, false), (15, false), (6, true)] {
+                for (i, reduced) in [(0, false), (15, false), (ThemePreset::ALL.len() - 1, false), (6, true)] {
                     ThemePreset::ALL[i].apply(&mut st.cfg);
                     st.cfg.desktop.wall_kind = smooth_core::config::LivingWall::ALL[i % smooth_core::config::LivingWall::ALL.len()];
                     let cx = Cx { gfx, st: &st, motion: Motion { reduced, ..Motion::default() }, ctx, scale: 1.25, lens: &lens };
@@ -1802,6 +1843,111 @@ mod tests {
                     }
                 }
             }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn start_light_survives_presses_reveal_and_style_changes_without_app_motion() -> Result<()> {
+        use smooth_core::config::StartButton;
+        use views::bar::START;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let mut st = state();
+        st.cfg.bar.magnify = true;
+        st.tasks = vec![smooth_core::tasks::Task { id: "app".into(), pinned: true, windows: vec![1] }];
+        let ctx = Ctx { apps: 8, ..screen(1080.0) };
+        let w = What::Island(Island::Apps);
+        let glass = Glass::new(gfx, (1920.0, 1080.0))?;
+        let mut page = Page::new(&Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens }, &glass)?;
+        for style in StartButton::LIVING.into_iter().chain([StartButton::Squares, StartButton::Smooth, StartButton::Picture]) {
+            st.cfg.bar.start_button = style;
+            let cx = Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens };
+            let (width, height) = views::size(&st, &gfx.shared, ctx, &w);
+            let r = rect(0.0, 0.0, width, height);
+            page.paint(&cx, &glass, &w, r, false)?;
+            let i = page.out.spots.iter().position(|s| s.pic.as_deref() == Some(START)).unwrap();
+            assert!(matches!(page.out.spots[i].act, Act::Toggle(What::Start)));
+            assert!(matches!(page.out.spots[i].alt, Act::Open(What::Menu(crate::state::Menu::System))));
+            assert!(page.out.sprites.iter().any(|s| s.magnify && s.key != START));
+            assert!(!page.sprites[START].sprite.magnify);
+            page.hover(&cx, Some(Place::Chrome(i)))?;
+            page.poke(&cx, START, Poke::Down)?;
+            let state = |page: &Page| page.sprites[START].light.as_ref().map(|l| l.state.get());
+            assert_eq!(state(&page).is_some(), style.is_living());
+            if let Some(light) = state(&page) {
+                assert!(light.pressed && light.hovered && light.selected);
+            }
+            page.poke(&cx, START, Poke::Up)?;
+            page.start_open(true)?;
+            page.hover(&cx, None)?;
+            page.emerge(&cx, 0.0, Duration::ZERO)?;
+            page.paint(&cx, &glass, &w, r, false)?;
+            if let Some(light) = state(&page) {
+                assert!(light.open && !light.pressed && !light.hovered);
+            }
+            page.start_open(false)?;
+            let (holder, base) = page.sprites[START].pic.as_ref().unwrap();
+            assert_eq!(base.visual.Children()?.Count()?, i32::from(style.is_living()));
+            assert_eq!(base.visual.RotationAngleInDegrees()?, 0.0);
+            assert_eq!((holder.Scale()?.X, base.visual.Scale()?.Y, base.visual.Offset()?.Y), (1.0, 1.0, 0.0));
+            if style == StartButton::CoreRing {
+                let reduced = Cx { motion: Motion { reduced: true, ..cx.motion }, ..cx };
+                page.paint(&reduced, &glass, &w, r, false)?;
+                assert!(state(&page).is_none());
+                assert_eq!(page.sprites[START].pic.as_ref().unwrap().1.visual.Children()?.Count()?, 0);
+                page.paint(&cx, &glass, &w, r, false)?;
+                assert!(state(&page).unwrap().selected);
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn start_gallery_previews_are_stationary_and_only_clicks_change_the_selection() -> Result<()> {
+        use crate::ui::Role;
+        use smooth_core::config::StartButton;
+        let easel = Easel::new();
+        let gfx = &easel.gfx;
+        let lens = Lens::new(gfx)?;
+        let ctx = screen(1080.0);
+        let mut st = state();
+        let w = What::Settings(crate::state::Page::Search);
+        for rtl in [false, true] {
+            st.rtl = rtl;
+            st.cfg.general.win_key = !rtl;
+            st.cfg.bar.start_button = StartButton::LiquidDrop;
+            let cx = Cx { gfx, st: &st, motion: Motion::default(), ctx, scale: 1.25, lens: &lens };
+            let host = gfx.compositor.CreateContainerVisual()?;
+            let mut body = Body::new(&cx, &host, rect(0.0, 0.0, if rtl { 400.0 } else { 840.0 }, 780.0), 2000.0, None)?;
+            body.paint(&cx, &w, true)?;
+            assert_eq!(body.sprites.len(), 11);
+            assert_eq!(body.out.spots.iter().any(|s| s.label == smooth_core::i18n::tr("No button")), st.cfg.general.win_key);
+            assert!(body.out.spots.iter().any(|s| matches!(&s.act, Act::ChooseIcon(id) if id == views::bar::START)));
+            for style in StartButton::LIVING {
+                let spot = body.out.spots.iter().find(|s| s.label == style.living_name()).unwrap();
+                let key = spot.pic.clone().unwrap();
+                assert_eq!(spot.role, Role::Radio(style == st.cfg.bar.start_button));
+                let sprite = &body.sprites[&key].sprite;
+                assert!(spot.r.contains(sprite.r.cx(), sprite.r.cy()));
+                let Act::Set(set) = &spot.act else { panic!("missing selection action") };
+                let mut config = st.cfg.clone();
+                set(&mut config);
+                assert_eq!(config.bar.start_button, style);
+                body.hover_pic(&cx, Some(&key))?;
+                let light = body.sprites[&key].light.as_ref().unwrap();
+                assert!(light.state.get().hovered);
+                let v = &body.sprites[&key].pic.as_ref().unwrap().1.visual;
+                assert_eq!((v.Scale()?.X, v.Offset()?.Y), (1.0, 0.0));
+                body.hover_pic(&cx, None)?;
+                assert!(!body.sprites[&key].light.as_ref().unwrap().state.get().hovered);
+            }
+            assert_eq!(st.cfg.bar.start_button, StartButton::LiquidDrop);
+            let reduced = Cx { motion: Motion { reduced: true, ..cx.motion }, ..cx };
+            body.paint(&reduced, &w, true)?;
+            assert!(body.sprites.is_empty());
+            assert_eq!(body.out.spots.iter().filter(|s| StartButton::LIVING.iter().any(|b| b.living_name() == s.label)).count(), 11);
         }
         Ok(())
     }

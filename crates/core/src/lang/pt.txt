@@ -1289,3 +1289,6 @@ Playful = Divertido
 Spring strength = Força da mola
 Motion intensity = Intensidade do movimento
 Parallax depth = Profundidade da paralaxe
+Black Hole = Buraco negro
+Eclipse = Eclipse
+Event Horizon = Event Horizon

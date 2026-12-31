@@ -1,5 +1,6 @@
 //! What each piece of glass shows. Views only read the state; clicking returns an `Act`.
 pub mod bar;
+mod black_hole;
 pub mod clips;
 pub mod companion;
 pub mod desktop;
@@ -10,6 +11,7 @@ pub mod note;
 pub mod quick;
 pub mod settings;
 pub mod start;
+pub mod start_icon;
 pub mod switcher;
 pub mod update;
 pub mod wallpaper;

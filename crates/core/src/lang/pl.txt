@@ -1284,3 +1284,6 @@ Playful = Figlarny
 Spring strength = Siła sprężyny
 Motion intensity = Intensywność ruchu
 Parallax depth = Głębia paralaksy
+Black Hole = Czarna dziura
+Eclipse = Zaćmienie
+Event Horizon = Event Horizon

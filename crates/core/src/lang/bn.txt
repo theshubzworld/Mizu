@@ -1288,3 +1288,6 @@ Playful = প্রাণবন্ত
 Spring strength = স্প্রিংয়ের শক্তি
 Motion intensity = গতির তীব্রতা
 Parallax depth = প্যারাল্যাক্সের গভীরতা
+Black Hole = কৃষ্ণগহ্বর
+Eclipse = গ্রহণ
+Event Horizon = Event Horizon

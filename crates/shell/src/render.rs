@@ -71,8 +71,7 @@ pub fn run(args: &[String]) -> Result<()> {
                 st.wall_rt.energy = 0.42;
                 st.wall_rt.bands = [0.36, 0.68, 0.52, 0.34, 0.25];
                 crate::icons::LIGHT.store(!preset.spec().dark, std::sync::atomic::Ordering::Relaxed);
-                let acc = Color::parse(preset.spec().accent).unwrap_or(st.accent);
-                st.colour(preset.spec().dark, acc);
+                st.accent = Color::parse(preset.spec().accent).unwrap_or(st.accent);
             }
         }
         if has("living") {

@@ -441,6 +441,16 @@ impl<'a> Painter<'a> {
             unsafe { self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(self.at_x(x), y), radiusX: radius, radiusY: radius }, &b) }
         }
     }
+    /// Stream a particle field through one brush without allocating per particle.
+    pub fn circles(&self, particles: impl Iterator<Item = (f32, f32, f32, Color)>) {
+        let Some(brush) = self.brush(Color::WHITE) else { return };
+        for (x, y, radius, col) in particles {
+            unsafe {
+                brush.SetColor(&c(col));
+                self.dc.FillEllipse(&D2D1_ELLIPSE { point: v2(self.at_x(x), y), radiusX: radius, radiusY: radius }, &brush);
+            }
+        }
+    }
     pub fn ellipse(&self, x: f32, y: f32, rx: f32, ry: f32, col: Color) {
         if col.a <= 0.0 || rx <= 0.0 || ry <= 0.0 {
             return;

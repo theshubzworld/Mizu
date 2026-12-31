@@ -1288,3 +1288,6 @@ Playful = 軽快
 Spring strength = バネの強さ
 Motion intensity = 動きの強さ
 Parallax depth = 視差の深さ
+Black Hole = ブラックホール
+Eclipse = 日食
+Event Horizon = Event Horizon

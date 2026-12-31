@@ -1293,3 +1293,6 @@ Playful = Juganer
 Spring strength = Força de la molla
 Motion intensity = Intensitat del moviment
 Parallax depth = Profunditat de la paral·laxi
+Black Hole = Forat negre
+Eclipse = Eclipsi
+Event Horizon = Event Horizon

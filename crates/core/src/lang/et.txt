@@ -1289,3 +1289,6 @@ Playful = Mänguline
 Spring strength = Vedru tugevus
 Motion intensity = Liikumise intensiivsus
 Parallax depth = Parallaksi sügavus
+Black Hole = Must auk
+Eclipse = Varjutus
+Event Horizon = Event Horizon

@@ -207,7 +207,8 @@ pub enum Drawn {
     Cover(Rc<Bitmap>),
     CopyStatus(bool),
     Theme(smooth_core::themes::ThemePreset),
-    Rail(char, f32, Color),
+    Rail(char, f32, Color, f32),
+    Orbit(u8),
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
@@ -215,12 +216,8 @@ pub enum Drawn {
     Mark,
     /// The same as four plain squares.
     Squares,
-}
-impl Drawn {
-    /// Whether it is the sign of Start, which turns while that is open.
-    pub fn turns(&self) -> bool {
-        matches!(self, Drawn::Mark | Drawn::Squares)
-    }
+    /// One of the 11 living glass Start button marks with breathing animation.
+    StartMark(smooth_core::config::StartButton),
 }
 impl PartialEq for Drawn {
     fn eq(&self, o: &Self) -> bool {
@@ -229,10 +226,12 @@ impl PartialEq for Drawn {
             (Drawn::Cover(a), Drawn::Cover(b)) => Rc::ptr_eq(a, b),
             (Drawn::CopyStatus(a), Drawn::CopyStatus(b)) => a == b,
             (Drawn::Theme(a), Drawn::Theme(b)) => a == b,
-            (Drawn::Rail(a, x, c), Drawn::Rail(b, y, d)) => a == b && x == y && c == d,
+            (Drawn::Rail(a, x, c, k), Drawn::Rail(b, y, d, l)) => a == b && x == y && c == d && k == l,
+            (Drawn::Orbit(a), Drawn::Orbit(b)) => a == b,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
             (Drawn::Mark, Drawn::Mark) | (Drawn::Squares, Drawn::Squares) => true,
+            (Drawn::StartMark(a), Drawn::StartMark(b)) => a == b,
             _ => false,
         }
     }
@@ -723,10 +722,12 @@ pub fn draw_sprite(p: &Painter, c: &Palette, d: &Drawn, r: Rect) {
         Drawn::Cover(b) => p.image(b, r, 9.0, 1.0),
         Drawn::CopyStatus(done) => p.icon(if *done { g::CHECK } else { g::COPY }, r, 14.0, if *done { c.good } else { c.dim }),
         Drawn::Theme(preset) => crate::views::settings::theme_miniature(p, *preset, r),
-        Drawn::Rail(glyph, size, col) => p.icon(*glyph, r, *size, *col),
+        Drawn::Rail(glyph, size, col, _) => p.icon(*glyph, r, *size, *col),
+        Drawn::Orbit(index) => crate::views::desktop::orbit_particles(p, r, *index),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
         Drawn::Mark => draw_app_mark(p, c, r),
+        Drawn::StartMark(style) => crate::views::start_icon::draw(p, c, *style, r),
         // Four plain squares when the user chooses the Windows-style Start button.
         Drawn::Squares => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

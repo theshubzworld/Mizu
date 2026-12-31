@@ -280,6 +280,16 @@ macro_rules! picks {
     };
 }
 
+fn start_button_name(which: StartButton) -> &'static str {
+    match which {
+        StartButton::Smooth => smooth_core::APP,
+        StartButton::Squares => tr("Squares"),
+        StartButton::Picture => tr("Picture…"),
+        StartButton::Hidden => tr("No button"),
+        other => other.living_name(),
+    }
+}
+
 pub fn calendar_name(of: Calendar) -> &'static str {
     match of {
         Calendar::Off => tr("Off"),
@@ -1114,6 +1124,92 @@ fn tile(l: &mut List, t: Tile, places: Option<(bool, bool)>) {
     }
 }
 
+fn start_gallery(l: &mut List) {
+    let cfg = &l.ui.st.cfg;
+    let selected = cfg.bar.start_button;
+    let mut choices = vec![StartButton::Smooth, StartButton::Squares];
+    choices.extend(StartButton::LIVING);
+    choices.push(StartButton::Picture);
+    if cfg.general.win_key {
+        choices.push(StartButton::Hidden);
+    }
+    let names = choices.iter().map(|&style| start_button_name(style)).collect::<Vec<_>>().join(" ");
+    if !l.wanted(tr("Start button"), &names) {
+        return;
+    }
+    let heading = l.a.cut_top(26.0).inset(4.0, 0.0);
+    let ui = &mut l.ui;
+    let c = ui.c;
+    let hint = tr("The Windows key still opens Start");
+    let show_hint = selected == StartButton::Hidden && cfg.general.win_key;
+    let separate = show_hint && ui.p.measure(tr("Start button"), 13.5, 600) + ui.p.measure(hint, 12.0, 400) + 16.0 > heading.w;
+    let hint_row = if separate { l.a.cut_top(22.0).inset(4.0, 0.0) } else { heading };
+    if !l.dry {
+        ui.text(tr("Start button"), heading, 13.5, 600, c.text);
+        if show_hint {
+            ui.right(hint, hint_row, 12.0, 400, c.dim);
+        }
+    }
+    let columns = (((l.a.w + 8.0) / 116.0).floor() as usize).clamp(2, 5);
+    let first = ui.out.spots.len();
+    for chunk in choices.chunks(columns) {
+        let row = l.a.cut_top(94.0);
+        if l.dry {
+            continue;
+        }
+        for (&style, cell) in chunk.iter().zip(row.columns(columns, 8.0)) {
+            let r = cell.inset(0.0, 4.0);
+            let on = selected == style;
+            let name = start_button_name(style);
+            ui.plate(r, 14.0, if on && c.edge.is_none() { c.accent.alpha(0.15) } else { c.card });
+            let mut inner = r.inset(6.0, 5.0);
+            let icon = inner.cut_top(54.0).center(50.0, 50.0);
+            let mut top = r.inset(8.0, 6.0).cut_top(18.0);
+            if let Some(number) = super::start_icon::number(style) {
+                ui.text(&format!("{number:02}"), top.cut_left(21.0), 11.0, 600, c.dim);
+            }
+            if on {
+                let check = top.cut_right(18.0);
+                ui.p.circle(check.cx(), check.cy(), 8.5, c.accent);
+                ui.p.icon(g::CHECK, check, 10.0, c.on_accent);
+            }
+            let mut key = None;
+            let draw = super::bar::start_picture(ui.st, style);
+            match style {
+                StartButton::Hidden => ui.p.icon(g::HIDE, icon, 22.0, c.dim),
+                StartButton::Picture if matches!(draw, Drawn::Mark) => ui.p.icon(g::PICTURE, icon, 23.0, c.dim),
+                _ if style.is_living() && ui.animate_controls => {
+                    let id = format!("start-preview-{style:?}");
+                    ui.out.sprites.push(Sprite { key: id.clone(), r: icon, draw, badge: None, magnify: false });
+                    key = Some(id);
+                }
+                _ => {
+                    // Offscreen and reduced-motion rendering use the very same upright artwork.
+                    let rtl = ui.p.mirrored();
+                    let icon = if style.is_living() { icon } else { icon.center(32.0, 32.0) };
+                    let icon = if rtl { icon.mirror(ui.p.size.0) } else { icon };
+                    ui.p.mirror(false);
+                    draw_sprite(ui.p, &c, &draw, icon);
+                    ui.p.mirror(rtl);
+                }
+            }
+            ui.center(name, inner, 12.0, if on { 600 } else { 400 }, c.text);
+            let act = if style == StartButton::Picture {
+                Act::ChooseIcon(super::bar::START.into())
+            } else {
+                Act::Set(Rc::new(move |c| c.bar.start_button = style))
+            };
+            let spot = ui.spot(r, name, 14.0, act);
+            spot.role = Role::Radio(on);
+            spot.pic = key;
+        }
+    }
+    if !l.dry {
+        ui.gallery(first, 1.6);
+    }
+    l.a.cut_top(4.0);
+}
+
 fn search(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
@@ -1130,18 +1226,7 @@ fn search(l: &mut List) {
         l.toggle("Everything", tr("While that program is running, it finds the files, on all disks"), cfg.search.everything, |c| c.search.everything ^= true);
     }
     l.section(tr("Start"));
-    let look = |to: StartButton| Act::Set(Rc::new(move |c: &mut Config| c.bar.start_button = to));
-    let now = cfg.bar.start_button;
-    let mut buttons = vec![
-        (smooth_core::APP.to_string(), now == StartButton::Smooth, look(StartButton::Smooth)),
-        (tr("Squares").into(), now == StartButton::Squares, look(StartButton::Squares)),
-        // Choosing it again is the way to another one.
-        (tr("Picture…").into(), now == StartButton::Picture, Act::ChooseIcon(super::bar::START.into())),
-    ];
-    if cfg.general.win_key {
-        buttons.push((tr("No button").into(), now == StartButton::Hidden, look(StartButton::Hidden)));
-    }
-    l.choose(tr("Start button"), if now == StartButton::Hidden && cfg.general.win_key { tr("The Windows key still opens Start") } else { "" }, &buttons);
+    start_gallery(l);
     l.toggle(tr("Use the Start menu of Windows"), if cfg.general.search_key { tr("Win+S still opens this one") } else { "" }, cfg.search.windows_start, |c| c.search.windows_start ^= true);
     // Floating panels are at their buttons, and so is Start then.
     let places = [(tr("At the pill"), StartAt::Pill), (tr("In the middle"), StartAt::Middle), (tr("At its button"), StartAt::Button)];
@@ -1751,6 +1836,17 @@ pub(crate) fn theme_miniature(p: &smooth_compose::Painter, preset: smooth_core::
     use smooth_core::color::Color;
     let spec = preset.spec();
     p.fill_gradient(preview, 9.0, &[(0.0, spec.swatch[0]), (1.0, spec.swatch[1])], true);
+    if preset == smooth_core::themes::ThemePreset::BlackHole {
+        super::black_hole::miniature(p, preview);
+        let rail = rect(preview.x + 4.0, preview.y + 5.0, 10.0, 30.0);
+        p.fill(rail, 5.0, Color::BLACK.alpha(0.78));
+        p.stroke(rail, 5.0, 0.8, spec.accent_swatch.alpha(0.72));
+        for i in 0..4 {
+            let y = rail.y + 6.0 + 6.0 * i as f32;
+            p.circle(rail.cx(), y, 1.25, if i == 1 { spec.accent_swatch } else { Color::WHITE.alpha(0.8) });
+        }
+        return;
+    }
     let glass_col = if spec.dark { Color::WHITE.alpha(0.18) } else { Color::WHITE.alpha(0.68) };
     match spec.shelf_style {
         Some(DesktopShelfStyle::LiquidWave) => {
@@ -1933,6 +2029,7 @@ pub(crate) fn wall_name(k: LivingWall) -> &'static str {
         LivingWall::TwilightRooftop => tr("Twilight Rooftop"),
         LivingWall::CoastalTrain => tr("Coastal Sea Train"),
         LivingWall::KoiPond => tr("Zen Koi Pond"),
+        LivingWall::BlackHole => tr("Black Hole"),
         LivingWall::MushroomGrove => tr("Mushroom Grove"),
     }
 }
@@ -1998,6 +2095,7 @@ fn gradient_name(g: Gradient) -> &'static str {
         Gradient::Moss => tr("Moss"),
         Gradient::Honey => tr("Honey"),
         Gradient::Firefly => tr("Firefly"),
+        Gradient::Eclipse => tr("Eclipse"),
         Gradient::Petal => tr("Petal"),
     }
 }
@@ -2008,7 +2106,9 @@ fn gradient_picker(l: &mut List) {
     }
     let st = l.ui.st;
     let cur = st.cfg.look.gradient;
-    let r = l.a.cut_top(86.0).inset(0.0, 3.0);
+    const COLS: usize = 8;
+    let rows = Gradient::ALL.len().div_ceil(COLS);
+    let r = l.a.cut_top(22.0 + rows as f32 * 32.0).inset(0.0, 3.0);
     if l.dry {
         return;
     }
@@ -2016,7 +2116,7 @@ fn gradient_picker(l: &mut List) {
     l.ui.p.fill(r, ROW_RADIUS, c.card);
     let q = r.inset(ROW_PAD, 8.0);
     l.ui.text(tr("Gradient style"), rect(q.x, q.y, q.w - 260.0, q.h), 13.5, 400, c.text);
-    for (row_idx, chunk) in Gradient::ALL.chunks(8).enumerate() {
+    for (row_idx, chunk) in Gradient::ALL.chunks(COLS).enumerate() {
         let cy = q.y + 16.0 + row_idx as f32 * 32.0;
         let mut x = q.right();
         for &g in chunk.iter().rev() {
@@ -2088,7 +2188,7 @@ fn companion_gallery(l: &mut List) {
     l.a.cut_top(4.0);
 }
 
-pub(crate) const SHELF_STYLE_ORDER: [DesktopShelfStyle; 17] = [
+pub(crate) const SHELF_STYLE_ORDER: [DesktopShelfStyle; 18] = [
     DesktopShelfStyle::LiquidWave,
     DesktopShelfStyle::AuroraGlass,
     DesktopShelfStyle::AngleGlow,
@@ -2105,6 +2205,7 @@ pub(crate) const SHELF_STYLE_ORDER: [DesktopShelfStyle; 17] = [
     DesktopShelfStyle::HaloRings,
     DesktopShelfStyle::PaperLantern,
     DesktopShelfStyle::NeonBlade,
+    DesktopShelfStyle::EventHorizon,
     DesktopShelfStyle::Cards,
 ];
 
@@ -2126,6 +2227,7 @@ pub(crate) fn sidebar_style_name(s: DesktopShelfStyle) -> &'static str {
         DesktopShelfStyle::HaloRings => tr("Halo rings"),
         DesktopShelfStyle::PaperLantern => tr("Paper lantern"),
         DesktopShelfStyle::NeonBlade => tr("Neon blade"),
+        DesktopShelfStyle::EventHorizon => tr("Event Horizon"),
         DesktopShelfStyle::Cards => tr("Cards"),
     }
 }

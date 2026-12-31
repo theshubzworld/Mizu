@@ -1285,3 +1285,6 @@ Playful = चंचल
 Spring strength = स्प्रिंग का बल
 Motion intensity = गति की तीव्रता
 Parallax depth = पैरालैक्स की गहराई
+Black Hole = ब्लैक होल
+Eclipse = ग्रहण
+Event Horizon = Event Horizon

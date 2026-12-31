@@ -1294,3 +1294,6 @@ Playful = بازیگوش
 Spring strength = قدرت فنر
 Motion intensity = شدت حرکت
 Parallax depth = عمق اختلاف منظر
+Black Hole = سیاه‌چاله
+Eclipse = گرفت
+Event Horizon = Event Horizon
