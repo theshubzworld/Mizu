@@ -1,388 +1,290 @@
 (() => {
-  const REPO = 'theshubzworld/Mizu';
-  const FALLBACK_VERSION = 'v1.0.9';
-  const THEME_KEY = 'mizu-site-theme';
-
-  // 1. 4-Theme Light & Dark Website Switcher (paper, matcha, dark, espresso)
-  const SITE_THEMES = ['paper', 'matcha', 'dark', 'espresso'];
+  'use strict';
+  const $ = (selector, parent = document) => parent.querySelector(selector);
+  const all = (selector, parent = document) => [...parent.querySelectorAll(selector)];
   const root = document.documentElement;
-  let savedTheme = root.dataset.theme || 'paper';
-  if (savedTheme === 'light') savedTheme = 'paper';
-
-  function syncThemeUI(activeId) {
-    root.dataset.theme = activeId;
-    document.querySelectorAll('[data-set-theme]').forEach((el) => {
-      const on = el.dataset.setTheme === activeId;
-      el.classList.toggle('active', on);
-      el.setAttribute('aria-pressed', String(on));
-    });
-    document.querySelectorAll('[data-swatch-theme]').forEach((el) => {
-      const on = el.dataset.swatchTheme === activeId;
-      el.classList.toggle('active', on);
-      el.setAttribute('aria-pressed', String(on));
-    });
-  }
-
-  function applyTheme(id) {
-    if (!SITE_THEMES.includes(id)) id = 'paper';
-    savedTheme = id;
-    try {
-      localStorage.setItem(THEME_KEY, id);
-    } catch { /* ignore storage errors */ }
-    syncThemeUI(id);
-  }
-
-  document.querySelectorAll('[data-set-theme], [data-swatch-theme]').forEach((btn) => {
-    const id = btn.dataset.setTheme || btn.dataset.swatchTheme;
-    btn.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') syncThemeUI(id); });
-    btn.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') syncThemeUI(savedTheme); });
-    btn.addEventListener('click', () => applyTheme(id));
-  });
-  syncThemeUI(savedTheme);
-
-  // Mobile nav drawer
-  const menuBtn = document.querySelector('.menu-toggle');
-  const nav = document.getElementById('site-nav');
-  if (menuBtn && nav) {
-    const close = () => {
-      nav.classList.remove('open');
-      menuBtn.setAttribute('aria-expanded', 'false');
-    };
-    menuBtn.addEventListener('click', () => {
-      const open = nav.classList.toggle('open');
-      menuBtn.setAttribute('aria-expanded', String(open));
-    });
-    document.addEventListener('click', (e) => {
-      if (!menuBtn.contains(e.target) && (!nav.contains(e.target) || e.target.closest('a'))) close();
-    });
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') close();
-    });
-  }
-
-  // Keep interaction feedback instant when motion is disabled.
+  const icon = (name) => '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"/></svg>';
+  const press = (items, selected) => items.forEach((b) => b.setAttribute('aria-pressed', b === selected));
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  const monitor = document.querySelector('.studio-monitor');
-  const stage = document.getElementById('mizu-stage');
-  const pause = monitor.querySelector('.motion-control');
-  let paused = false;
-  function motionState() {
-    monitor.classList.toggle('paused', paused);
-    pause.hidden = reduced.matches;
-    pause.title = paused ? 'Resume preview motion' : 'Pause preview motion';
-    pause.setAttribute('aria-label', pause.title);
-    if (paused || reduced.matches) {
-      monitor.getAnimations({ subtree: true }).forEach(a => {
-        if (!a.animationName) a.cancel();
-      });
-    }
+
+  function menu(open) {
+    $('header').classList.toggle('open', open);
+    $('#menu').setAttribute('aria-expanded', open);
+    $('#menu').innerHTML = icon(open ? 'close' : 'menu');
   }
-  pause.addEventListener('click', () => {
-    paused = !paused;
-    motionState();
+  $('#menu').onclick = () => menu(!$('header').classList.contains('open'));
+  document.addEventListener('click', (e) => {
+    if (!e.composedPath().includes($('#menu')) && $('header').classList.contains('open')) menu(false);
+    if (!e.target.closest('.dock')) hideTip();
   });
-  reduced.addEventListener('change', motionState);
-  motionState();
-
-  const ease = 'cubic-bezier(.2,.78,.2,1)';
-  function reveal(el, frames, duration = 270, delay = 0) {
-    if (!el.animate || reduced.matches || (paused && monitor.contains(el))) return;
-    el.animate(frames, { duration, delay, easing: ease, fill: 'backwards' });
-  }
-  function select(el, on) {
-    el.classList.toggle('active', on);
-    el.setAttribute('aria-pressed', String(on));
-  }
-  function options(selector, key, update) {
-    const buttons = [...monitor.querySelectorAll(selector)];
-    const choose = button => {
-      buttons.forEach(b => select(b, b === button));
-      update(button.dataset[key], button);
-    };
-    buttons.forEach(b => b.addEventListener('click', () => choose(b)));
-    choose(buttons.find(b => b.classList.contains('active')) || buttons[0]);
-    return choose;
-  }
-
-  const presets = {
-    ghibli: ['#58baf5', '#fef0b5', '#3176b6', 'Sky Lanterns'],
-    aurora: ['#407fee', '#14c9ba', '#0c1834', 'Northern Pulse'],
-    sunset: ['#ffa24b', '#fd4b84', '#501338', 'Golden Hour'],
-    velvet: ['#854dff', '#ef68d9', '#1c1144', 'Midnight Synth'],
-  };
-  const pill = stage.querySelector('.stage-pill');
-  const pillLabel = document.getElementById('stage-pill-label');
-  let preset = 'aurora';
-  let activity = 'music';
-  let activeApp;
-  function updatePill() {
-    const kind = activeApp ? 'app' : stage.dataset.mode === 'pill' ? activity : 'music';
-    const title = { music: presets[preset][3], timer: 'Focus · 24:10 remaining', code: 'Login code · 482 913', app: activeApp }[kind];
-    if (pillLabel.textContent === title && pill.dataset.kind === kind) return;
-    const width = pill.getBoundingClientRect().width;
-    pill.getAnimations().forEach(a => a.cancel());
-    pill.dataset.kind = kind;
-    pillLabel.textContent = title;
-    // Only this small, isolated flex item changes width. Keep glyphs undistorted.
-    const target = pill.getBoundingClientRect().width;
-    if (Math.abs(width - target) > 1) {
-      reveal(pill, [{width: width + 'px'}, {width: target + 'px'}], 280);
-    }
-    reveal(pillLabel, [{opacity: 0, transform: 'translateY(4px)'}, {opacity: 1, transform: 'none'}], 220);
-  }
-  const apps = [...stage.querySelectorAll('.sim-app')];
-  function clearApp() {
-    activeApp = null;
-    apps.forEach(a => select(a, false));
-  }
-  apps.forEach(app => app.addEventListener('click', () => {
-    const wasActive = app.classList.contains('active');
-    clearApp();
-    if (!wasActive) {
-      select(app, true);
-      activeApp = app.getAttribute('aria-label');
-      pill.style.setProperty('--app-icon', 'url("' + app.firstElementChild.src + '")');
-      reveal(app, [{transform:'translateY(0)'}, {transform:'translateY(-11px)', offset:.38}, {transform:'translateY(0)'}], 410);
-    }
-    updatePill();
-  }));
-
-  let sky = stage.querySelector('.stage-sky');
-  const setPreset = options('.mini-preset', 'preset', key => {
-    if (key === preset && sky.style.background) {
-      clearApp();
-      updatePill();
-      return;
-    }
-    const [left, right, base] = presets[key];
-    const next = sky.cloneNode(false);
-    next.style.background = 'radial-gradient(ellipse at 15% 35%, ' + left + ', transparent 66%),' +
-      'radial-gradient(ellipse at 90% 43%, ' + right + ', transparent 62%),' + base;
-    // One outgoing sky at most, even when sweeping across the presets.
-    stage.querySelector('.outgoing')?.remove();
-    sky.before(next);
-    const old = sky;
-    sky = next;
-    if (old.style.background && !reduced.matches && !paused && old.animate) {
-      old.classList.add('outgoing');
-      const fade = old.animate({ opacity: [1, 0] }, {duration: 320, easing: ease});
-      fade.onfinish = fade.oncancel = () => old.remove();
-    } else old.remove();
-    preset = key;
-    stage.classList.toggle('daylight', key === 'ghibli');
-    clearApp();
-    updatePill();
-  });
-  stage.querySelectorAll('.mini-preset').forEach(b => {
-    b.addEventListener('pointerenter', e => {
-      if (e.pointerType === 'mouse' && preset !== b.dataset.preset) setPreset(b);
-    });
-  });
-
-  options('[data-activity]', 'activity', key => {
-    activity = key;
-    clearApp();
-    updatePill();
-  });
-  const pet = document.querySelector('.companion-sprite');
-  options('button[data-pose]', 'pose', pose => { pet.dataset.pose = pose; });
-  const depth = document.getElementById('wave-depth');
-  const waves = stage.querySelector('.stage-waves');
-  function updateDepth() {
-    const value = depth.valueAsNumber;
-    stage.querySelector('output').value = value + '%';
-    waves.style.setProperty('--depth', .32 + value / 100);
-    waves.style.opacity = .24 + value * .0076;
-  }
-  depth.addEventListener('input', updateDepth);
-  updateDepth();
-  stage.addEventListener('pointermove', e => {
-    if (paused || reduced.matches || stage.dataset.mode !== 'wall' || e.pointerType !== 'mouse') return;
-    const r = stage.getBoundingClientRect();
-    waves.style.setProperty('--pan', ((e.clientX - r.left) / r.width - .5) * 42 + 'px');
-  });
-  stage.addEventListener('pointerleave', () => waves.style.removeProperty('--pan'));
-
-  options('.dock-tab', 'mode', (mode, button) => {
-    stage.dataset.mode = mode;
-    document.getElementById('monitor-title').textContent = 'Mizu · ' + button.textContent;
-    monitor.style.setProperty('--tab', [...button.parentElement.children].indexOf(button));
-    stage.querySelectorAll('[data-panel]').forEach(panel => {
-      const wasHidden = panel.hidden;
-      panel.hidden = panel.dataset.panel !== mode;
-      if (wasHidden && !panel.hidden) reveal(panel, [{ opacity: 0, transform: 'translateY(8px) scale(.97)' }, { opacity: 1, transform: 'none' }]);
-    });
-    pet.hidden = mode !== 'companion';
-    clearApp();
-    updatePill();
-  });
-
-  // Only animate visible regions. Content remains readable without JS or IntersectionObserver.
-  if ('IntersectionObserver' in window) {
-    const visibility = new IntersectionObserver(([entry]) => {
-      monitor.classList.toggle('offscreen', !entry.isIntersecting);
-    });
-    visibility.observe(monitor);
-    const entrance = new IntersectionObserver(entries => {
-      entries.forEach(({target, isIntersecting}) => {
-        if (!isIntersecting) return;
-        entrance.unobserve(target);
-        if (target.matches(':focus-within')) return;
-        const index = [...target.parentElement.children].indexOf(target);
-        reveal(target, [{ opacity: .15, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }], 440, Math.min(index, 3) * 42);
-      });
-    }, {rootMargin: '0px 0px 30px'});
-    document.querySelectorAll('.section-head, .feature-card, .metric-card, .panel-card, .shortcut-panel, .more-app-card, .cta-banner').forEach(el => {
-      if (el.getBoundingClientRect().top >= innerHeight) entrance.observe(el);
-    });
-  }
-
-  // 3. Real Rendered Mizu Screenshot & Theme Showcase Switcher
-  const SHOTS = {
-    themes: {
-      src: './assets/shot-themes.jpg',
-      alt: 'Mizu Theme Studio — all 17 themes in Black Hole Eclipse glass',
-      caption: 'Real Direct2D render: Settings → Appearance showing all 17 themes and the new glass M mark in Black Hole Eclipse glass.',
-    },
-    home: {
-      src: './assets/shot-home.jpg',
-      alt: 'Mizu Aurora Frost Home panel with living silk waves and liquid-glass dock',
-      caption: 'Real Direct2D render: Aurora Frost Home panel with music, focus timer, stash/OTP, calendar, agenda, and living silk waves.',
-    },
-    'black-hole': {
-      src: './assets/themes/black-hole.jpg',
-      alt: 'The Mizu dock below a black hole surrounded by luminous golden gas and violet stars',
-      caption: 'Black Hole pairs the Eclipse glass gradient with an orbiting accretion disk and a star field that responds to the pointer.',
-    },
-    grid16: {
-      src: './assets/themes-all-16.jpg',
-      alt: 'The original 16 Mizu themes rendered with their Smart Living Wallpapers',
-      caption: 'The original 16 Mizu themes with their matched Smart Living Wallpapers — select a theme or open the image to zoom in.',
-    },
-    bar: {
-      src: './assets/shot-bar.png',
-      alt: 'Mizu Black Hole floating liquid-glass dock with the new glass M Start button',
-      caption: 'Real Direct2D render: Floating Eclipse glass islands with the new glass M Start button, CPU/RAM/disk meters, weather, and login-code pill.',
-    },
-    welcome: {
-      src: './assets/shot-welcome.png',
-      alt: 'Mizu first-launch welcome screen',
-      caption: 'Real Direct2D render: Clean first-run onboarding — zero accounts, zero telemetry, taskbar always restored on quit.',
-    },
-  };
-
-  const frame = document.querySelector('.shot-frame');
-  const caption = document.getElementById('showcase-caption');
-  const dialog = document.querySelector('.preview-dialog');
-  const preview = dialog.querySelector('.preview-image');
-  const gallery = [...document.querySelectorAll('[data-mizu-theme], .shot-tab')];
-  let current = gallery.find(b => b.classList.contains('active'));
-  let pending = null;
-  function displayPreview() {
-    const image = frame.querySelector('#showcase-shot').cloneNode();
-    image.removeAttribute('id');
-    image.loading = 'eager';
-    preview.replaceChildren(image);
-    dialog.querySelector('strong').textContent = current.textContent.trim();
-  }
-  async function showShot(button) {
-    if (button === pending) return;
-    pending = button;
-    if (button === current) {
-      pending = null;
-      caption.textContent = caption.dataset.last || caption.textContent;
-      return;
-    }
-    const slug = button.dataset.mizuTheme;
-    const label = button.textContent.trim();
-    const shot = SHOTS[button.dataset.shot || slug] || {
-      src: './assets/themes/' + slug + '.jpg',
-      alt: label + ' with its matching Mizu wallpaper, dock and Quick Settings',
-      caption: label + ' · Smart Living Wallpaper, floating dock and glass Quick Settings.',
-    };
-    const image = new Image();
-    image.src = shot.src;
-    image.alt = shot.alt;
-    image.id = 'showcase-shot';
-    // Decode before swapping. A slow request must never replace a newer selection.
-    try {
-      await image.decode();
-    } catch {
-      if (button === pending) {
-        pending = null;
-        caption.textContent = 'Preview unavailable. Choose another image or try again.';
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      if ($('header').classList.contains('open')) {
+        menu(false);
+        $('#menu').focus();
       }
+      hideTip();
+    }
+  });
+  const nav = all('nav a');
+  const sections = all('main > section');
+  function markSection() {
+    $('header').classList.toggle('scrolled', scrollY > 35);
+    const active = sections.filter((el) => el.getBoundingClientRect().top <= 130).pop();
+    nav.forEach((a) => {
+      if (a.hash === '#' + active?.id) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  addEventListener('scroll', markSection, { passive: true });
+  addEventListener('resize', markSection);
+  markSection();
+
+  function read(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  }
+  function save(key, value) {
+    try {
+      localStorage.setItem(key, value);
+    } catch {}
+  }
+  const colors = all('button[data-color]');
+  function palette(name) {
+    const button = colors.find((b) => b.dataset.color === name) || colors[0];
+    root.dataset.color = button.dataset.color;
+    press(colors, button);
+  }
+  palette(read('mizu-site-theme'));
+  colors.forEach(
+    (b) =>
+      (b.onclick = () => {
+        palette(b.dataset.color);
+        save('mizu-site-theme', b.dataset.color);
+      }),
+  );
+  function motion(paused) {
+    root.toggleAttribute('data-paused', paused);
+    $('.motion').innerHTML = icon(paused ? 'play' : 'pause');
+    $('.motion').setAttribute('aria-label', paused ? 'Play animation' : 'Pause animation');
+  }
+  motion(reduced.matches || read('mizu-paused') === 'true');
+  $('.motion').onclick = () => {
+    motion(!root.hasAttribute('data-paused'));
+    save('mizu-paused', root.hasAttribute('data-paused'));
+  };
+  reduced.addEventListener('change', () => motion(reduced.matches || read('mizu-paused') === 'true'));
+
+  const tips = {
+    themes: ['Mizu Start', 'Press Win to search apps, files, tools, and games.'],
+    files: ['File Explorer', 'Drop a file on an app to open it, or hold to bring its window forward.'],
+    windows: ['Window switcher', 'Press Alt + Tab and type to find an open window.'],
+    focus: ['Pin your tools', 'Press Win + 1 through 9 to focus a pinned app. Add Shift for a new window.'],
+    music: ['Now playing · Midnight Drift', 'The Dynamic Pill follows your music. Scroll over it to adjust volume.'],
+    code: ['Notifications', 'Press Win + N to catch up. Right-click a notification to quiet that app.'],
+    settings: ['Mizu Settings', 'Open Appearance to preview themes and adjust blur, tint, and motion.'],
+    status: ['Quick settings', 'Press Win + A for Wi-Fi, brightness, and Bluetooth battery levels.'],
+  };
+  const tip = $('#tip');
+  let activeButton, timeout;
+  function hideTip() {
+    clearTimeout(timeout);
+    tip.hidden = true;
+    activeButton = null;
+  }
+  tip.setAttribute('role', 'status');
+  all('[data-demo]').forEach(
+    (button) =>
+      (button.onclick = () => {
+        const close = activeButton === button;
+        hideTip();
+        if (close) return;
+        activeButton = button;
+        const [title, text] = tips[button.dataset.demo];
+        tip.hidden = false;
+        $('strong', tip).textContent = title;
+        $('p', tip).textContent = text;
+        timeout = setTimeout(hideTip, 5200);
+      }),
+  );
+  function clock() {
+    $('time').textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+  }
+  clock();
+  setInterval(clock, 30000);
+
+  const features = all('[data-feature]');
+  const controls = $('.options');
+  const sample = $('.sample');
+  const pill = $('.sample-pill');
+  const music = pill.innerHTML;
+  const cat = $('.cat');
+  const modes = [['Music', 'Focus timer', 'Login code'], [], ['Patrol', 'Dance', 'Nap'], ['Home panel', 'Theme Studio']];
+  const pillContent = [
+    music,
+    icon('motion') + '<div><b>24:38</b><small>Focus session</small></div>',
+    icon('clipboard') + '<div><b>482 913</b><small>Sample login code</small></div>',
+  ];
+  function feature(index) {
+    features.forEach((b, n) => b.setAttribute('aria-expanded', n === index));
+    sample.dataset.mode = index;
+    pill.hidden = index !== 0;
+    cat.hidden = index !== 2;
+    $('.sample-shelf').hidden = index !== 3;
+    controls.replaceChildren();
+    if (index === 1) {
+      controls.innerHTML = '<label>Wave depth <input type="range" min="0" max="100" value="65"><output></output></label>';
+      const slider = $('input', controls);
+      slider.oninput = () => {
+        $('output', controls).textContent = slider.value + '%';
+        sample.style.setProperty('--light', slider.value / 100);
+        sample.style.setProperty('--zoom', 1 + slider.value / 350);
+      };
+      slider.oninput();
       return;
     }
-    if (button !== pending) return;
-    pending = null;
-    current = button;
-    gallery.forEach(b => select(b, b === button));
-    frame.querySelector('.outgoing')?.remove();
-    const old = frame.querySelector('#showcase-shot');
-    old.removeAttribute('id');
-    old.className = 'outgoing';
-    old.alt = '';
-    old.before(image);
-    if (old.animate && !reduced.matches && !dialog.open) {
-      const fade = old.animate({opacity: [1, 0]}, {duration: 260, easing: ease});
-      fade.onfinish = fade.oncancel = () => old.remove();
-    } else old.remove();
-    caption.textContent = caption.dataset.last = shot.caption;
-    if (dialog.open) {
-      displayPreview();
-      reveal(preview, [{opacity: .55}, {opacity: 1}], 190);
-    }
-  }
-  caption.dataset.last = caption.textContent;
-  gallery.forEach(button => {
-    select(button, button === current);
-    if (button.dataset.mizuTheme) {
-      button.addEventListener('pointerenter', e => {
-        if (e.pointerType === 'mouse' && !dialog.open) showShot(button);
-      });
-    }
-    button.addEventListener('click', () => showShot(button));
-  });
-  frame.addEventListener('click', () => {
-    displayPreview();
-    dialog.showModal();
-    reveal(dialog, [{opacity: 0, transform: 'scale(.97)'}, {opacity: 1, transform: 'none'}]);
-  });
-  function step(direction) {
-    const index = gallery.indexOf(pending || current);
-    showShot(gallery[(index + direction + gallery.length) % gallery.length]);
-  }
-  dialog.querySelectorAll('[data-step]').forEach(b => b.addEventListener('click', () => step(Number(b.dataset.step))));
-  dialog.querySelector('.close-preview').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', e => {
-    if (e.target === dialog) dialog.close();
-  });
-  dialog.addEventListener('keydown', e => {
-    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-      e.preventDefault();
-      step(e.key === 'ArrowLeft' ? -1 : 1);
-    }
-  });
-  dialog.addEventListener('close', () => preview.replaceChildren());
-
-  // The groups use native buttons. Left/right and Home/End offer direct navigation.
-  document.querySelectorAll('.monitor-dock, .stage-swatches, .demo-options, .mizu-themes-list, .shot-tabs, .shortcut-tabs').forEach(group => {
-    group.addEventListener('keydown', e => {
-      if (e.altKey || e.ctrlKey || e.metaKey) return;
-      const items = [...group.querySelectorAll('button')];
-      const i = items.indexOf(e.target);
-      const target = {ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: items.length - 1}[e.key];
-      if (target === undefined || i < 0) return;
-      e.preventDefault();
-      const button = items[(target + items.length) % items.length];
-      button.focus();
-      button.click();
+    modes[index].forEach((label, n) => {
+      const button = document.createElement('button');
+      button.textContent = label;
+      button.onclick = () => {
+        press(all('button', controls), button);
+        if (index === 0) pill.innerHTML = pillContent[n];
+        if (index === 2) cat.dataset.pose = label.toLowerCase();
+        if (index === 3) $('.sample-shelf').style.backgroundImage = 'url(./assets/shot-' + (n ? 'themes' : 'home') + '.jpg)';
+      };
+      controls.append(button);
     });
-  });
+    controls.firstElementChild.click();
+  }
+  features.forEach((button, n) => (button.onclick = () => feature(n)));
+  feature(0);
 
-  // 4. Tabbed Shortcuts / Mouse / CLI / Backup Reference
-  const REFERENCE = {
+  const themes = [
+    ['Black Hole', '#ffb364', '#221636'],
+    ['Aurora Frost', '#9dc5ff', '#24366b'],
+    ['Liquid Light', '#fff', '#b9bde4'],
+    ['Liquid Dark', '#7692d1', '#161d31'],
+    ['Frameless Air', '#e1faff', '#abb9cc'],
+    ['Sage Spine', '#a7d8bb', '#244337'],
+    ['Sunset Ribbons', '#ffcf9e', '#df759f'],
+    ['Aurora Pills', '#90feed', '#3c50b2'],
+    ['Velvet Cards', '#b5b3ec', '#251c47'],
+    ['Sakura Dew', '#ffdbed', '#bd6795'],
+    ['Ghibli Sky', '#c2ebff', '#8f97ca'],
+    ['Matcha Milk', '#deedc0', '#7fa784'],
+    ['Starlight Chibi', '#a090ff', '#101637'],
+    ['Dewdrop Moss', '#bdfff1', '#38a684'],
+    ['Honeycomb Sun', '#fff8c0', '#ffbf50'],
+    ['Firefly Hollow', '#f9f99a', '#273f35'],
+    ['Petal Canopy', '#ffbdc6', '#643461'],
+  ].map(([title, a, b]) => ({
+    title,
+    palette: 'linear-gradient(140deg,' + a + ',' + b + ')',
+    src: './assets/themes/' + title.toLowerCase().replaceAll(' ', '-') + '.jpg',
+  }));
+  const tour = [
+    [
+      'Welcome to Mizu',
+      'shot-welcome0.webp',
+      'Start in trial mode to keep the Windows taskbar and shortcuts while you explore.',
+    ],
+    ['Start & search', 'shot-start.webp', 'Press Win to search apps and files, run a calculation, or set a timer.'],
+    ['Now playing', 'shot-player.webp', 'Expand the center pill to control playback without leaving your desktop.'],
+    ['Theme Studio', 'shot-themes.jpg', 'Hover over a theme to preview it. Click to keep it.'],
+    ['Home panel', 'shot-home.jpg', 'Press Win + N for your calendar, notifications, and focus timer.'],
+    [
+      'Black Hole desktop',
+      'themes/black-hole.jpg',
+      'Pair the moving accretion disk with Eclipse glass or choose a different dock theme.',
+    ],
+    ['Floating dock', 'shot-bar.png', 'Group your apps and system controls into islands, then move them to any edge.'],
+    ['Original 16 themes', 'themes-all-16.jpg', 'Find all 17 presets, including Black Hole, in Settings → Appearance.'],
+  ].map(([title, file, caption]) => ({ title, caption, src: './assets/' + file }));
+  const dialog = $('dialog');
+  let current = 0,
+    selected = 0,
+    collection = themes,
+    slide = 0,
+    hoverTimer;
+  const number = (n) => String(n).padStart(2, '0');
+  const count = (n, items) => number(n + 1) + ' / ' + items.length;
+  function showTheme(n, keep = true) {
+    clearTimeout(hoverTimer);
+    if (keep) selected = n;
+    current = n;
+    const theme = themes[n];
+    $('#scene-name').textContent = theme.title;
+    $('#count').textContent = count(n, themes);
+    $('#preview').src = theme.src;
+    $('#preview').alt = theme.title + ' desktop with the Mizu dock';
+    press(themeButtons, themeButtons[n]);
+  }
+  const themeButtons = themes.map((theme, n) => {
+    const button = document.createElement('button');
+    button.textContent = theme.title;
+    button.style.setProperty('--palette', theme.palette);
+    button.onpointerenter = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(() => showTheme(n, false), 80);
+    };
+    button.onpointerleave = () => clearTimeout(hoverTimer);
+    button.onclick = () => showTheme(n);
+    $('#theme-list').append(button);
+    return button;
+  });
+  $('#theme-list').onpointerleave = () => showTheme(selected);
+  showTheme(0);
+
+  function view(items, n) {
+    collection = items;
+    slide = n;
+    const item = items[n];
+    $('.full-image').src = item.src;
+    $('.full-image').alt = item.title + ' in Mizu';
+    $('#viewer-title').textContent = item.title;
+    $('#caption').textContent = item.caption || '';
+    $('#viewer-count').textContent = count(n, items);
+    if (!dialog.open) dialog.showModal();
+  }
+  function step(delta) {
+    if (dialog.open) {
+      const n = (slide + delta + collection.length) % collection.length;
+      view(collection, n);
+      if (collection === themes) showTheme(n);
+    } else showTheme((current + delta + themes.length) % themes.length);
+  }
+  let touch;
+  $('.full-image').addEventListener('touchstart', (e) => {
+    touch = e.touches.length === 1 ? e.touches[0] : null;
+  });
+  $('.full-image').addEventListener('touchend', (e) => {
+    if (!touch || e.touches.length) return;
+    const end = e.changedTouches[0];
+    const dx = touch.clientX - end.clientX;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(touch.clientY - end.clientY)) step(Math.sign(dx));
+    touch = null;
+  });
+  all('[data-tour]').forEach((b) => (b.onclick = () => view(tour, 0)));
+  $('.open-image').onclick = () => view(themes, current);
+  all('[data-step]').forEach((b) => (b.onclick = () => step(Number(b.dataset.step))));
+  $('.close').onclick = () => dialog.close();
+  dialog.onclick = (e) => {
+    if (e.target === dialog) dialog.close();
+  };
+  [dialog, $('.screen')].forEach(
+    (el) =>
+      (el.onkeydown = (e) => {
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          e.preventDefault();
+          step(e.key === 'ArrowLeft' ? -1 : 1);
+        }
+      }),
+  );
+  const reference = {
     keyboard: [
       ['Open Start & instant search', 'Win / Ctrl+Esc'],
       ['Encrypted clipboard history (OCR + QR)', 'Win+V'],
@@ -390,7 +292,7 @@
       ['Quick settings (Wi-Fi, Bluetooth, mixer)', 'Win+A'],
       ['Notifications & home panel', 'Win+N'],
       ['Per-app volume mixer', 'Win+Ctrl+V'],
-      ['Jump to app 1–9 on bar (+Shift = new window)', 'Win+1…9'],
+      ['Jump to app 1-9 on bar (+Shift = new window)', 'Win + 1–9'],
       ['Windows tools & power menu', 'Win+X'],
     ],
     mouse: [
@@ -422,56 +324,64 @@
       ['Toggle per-app outbound firewall block', 'Privacy → Firewall'],
     ],
   };
-
-  const scBody = document.getElementById('shortcut-body');
-  function renderRef(tabId) {
-    if (!scBody) return;
-    const rows = REFERENCE[tabId] || REFERENCE.keyboard;
-    scBody.innerHTML = rows
-      .map(([desc, kbd]) => `<div class="sc-row"><span class="sc-desc">${desc}</span><span class="kbd-pill">${kbd}</span></div>`)
-      .join('');
-    document.querySelectorAll('.sc-tab').forEach((t) => select(t, t.dataset.refTab === tabId));
+  const tabs = all('[data-ref]');
+  function referenceTab(button) {
+    press(tabs, button);
+    $('#commands').replaceChildren(
+      ...reference[button.dataset.ref].map(([label, value]) => {
+        const row = document.createElement('div');
+        row.className = 'sc-row';
+        row.innerHTML = '<span></span><kbd></kbd>';
+        row.firstChild.textContent = label;
+        row.lastChild.textContent = value;
+        return row;
+      }),
+    );
   }
-  document.querySelectorAll('.sc-tab').forEach((t) => {
-    t.addEventListener('click', () => {
-      if (t.classList.contains('active')) return;
-      renderRef(t.dataset.refTab);
-      reveal(scBody, [{opacity: .3, transform: 'translateY(5px)'}, {opacity: 1, transform: 'none'}], 210);
-    });
-  });
-  renderRef('keyboard');
+  tabs.forEach((button) => (button.onclick = () => referenceTab(button)));
+  referenceTab(tabs[0]);
+  all('#theme-list, .tabs, .options, .swatches').forEach(
+    (group) =>
+      (group.onkeydown = (e) => {
+        if (e.target.tagName !== 'BUTTON') return;
+        const buttons = all('button', group);
+        const i = buttons.indexOf(e.target);
+        const next = { ArrowLeft: i - 1, ArrowRight: i + 1, Home: 0, End: buttons.length - 1 }[e.key];
+        if (next === undefined) return;
+        e.preventDefault();
+        const button = buttons[(next + buttons.length) % buttons.length];
+        button.focus();
+        button.click();
+      }),
+  );
+  if (location.hash === '#compare') $('#compare').open = true;
 
-  // 5. Live GitHub Release Hydration
-  async function hydrateRelease() {
+  // Keep the pinned fallback intact unless both verified release files are present.
+  async function latest() {
+    const repo = 'theshubzworld/Mizu';
     try {
-      const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
-        headers: { Accept: 'application/vnd.github+json' },
+      const response = await fetch('https://api.github.com/repos/' + repo + '/releases/latest');
+      if (!response.ok) return;
+      const { tag_name: tag, assets } = await response.json();
+      if (!/^v\d+\.\d+\.\d+$/.test(tag)) return;
+      const files = { setup: 'Mizu-Setup-' + tag.slice(1) + '.exe', portable: 'mizu.exe' };
+      const results = Object.entries(files).map(([key, name]) => {
+        const asset = assets.find((a) => a.name === name);
+        if (!asset || !/^sha256:[a-f0-9]{64}$/.test(asset.digest) || !(asset.size > 0)) throw Error('Incomplete release');
+        return { key, name, size: (asset.size / 1048576).toFixed(2), hash: asset.digest.slice(7) };
       });
-      if (!res.ok) return;
-      const rel = await res.json();
-      const tag = rel.tag_name || FALLBACK_VERSION;
-      const assets = Array.isArray(rel.assets) ? rel.assets : [];
-      const setup = assets.find((a) => /Mizu-Setup-.*\.exe$/i.test(a.name));
-      const portable = assets.find((a) => /^mizu\.exe$/i.test(a.name));
-
-      document.querySelectorAll('[data-latest-version]').forEach((el) => {
-        el.textContent = tag;
+      results.forEach(({ key, name, size, hash }) => {
+        all('[data-download=' + key + ']').forEach(
+          (a) => (a.href = 'https://github.com/' + repo + '/releases/download/' + tag + '/' + name),
+        );
+        $('[data-size=' + key + ']').textContent = size + ' MB';
+        $('[data-hash=' + key + ']').textContent = hash;
+        $('[data-name=' + key + ']').textContent = name;
       });
-      if (setup) {
-        document.querySelectorAll('[data-download-setup]').forEach((a) => {
-          a.href = setup.browser_download_url;
-        });
-        const sz = document.getElementById('setup-size');
-        if (sz && setup.size) sz.textContent = `${(setup.size / (1024 * 1024)).toFixed(2)} MB`;
-      }
-      if (portable) {
-        document.querySelectorAll('[data-download-portable]').forEach((a) => {
-          a.href = portable.browser_download_url;
-        });
-        const sz = document.getElementById('portable-size');
-        if (sz && portable.size) sz.textContent = `${(portable.size / (1024 * 1024)).toFixed(2)} MB`;
-      }
-    } catch { /* fallback links remain active */ }
+      all('[data-version]').forEach((el) => (el.textContent = tag));
+    } catch {
+      /* The HTML contains a complete offline fallback. */
+    }
   }
-  hydrateRelease();
+  latest();
 })();
