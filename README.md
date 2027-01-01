@@ -44,8 +44,11 @@
 Mizu replaces the Windows 11 taskbar, Start menu, Alt+Tab switcher, and quick settings with a single **~5 MB native Rust binary** drawn directly by Windows DirectComposition. No browser engine, no DLL injection, no admin rights, and a tiny separate `--watch` process that automatically brings your Windows taskbar back if anything ever exits.
 
 <p align="center">
-  <img src="docs/assets/shot-themes.png" alt="Mizu Theme Studio — live hover preview" width="49%">
-  <img src="docs/assets/shot-about.png" alt="Mizu Dark Glass Settings" width="49%">
+  <img src="docs/assets/shot-themes.jpg" alt="Mizu Theme Studio — 17 live-preview themes in Black Hole Eclipse glass" width="49%">
+  <img src="docs/assets/shot-home.jpg" alt="Mizu Aurora Frost — Home panel, living silk waves, and liquid-glass dock" width="49%">
+</p>
+<p align="center">
+  <img src="docs/assets/shot-bar.png" alt="Mizu Black Hole liquid-glass dock with new glass M Start button" width="100%">
 </p>
 
 ---

@@ -240,9 +240,14 @@
   // 3. Real Rendered Mizu Screenshot & Theme Showcase Switcher
   const SHOTS = {
     themes: {
-      src: './assets/shot-themes.png',
-      alt: 'Mizu Theme Studio in Liquid Light',
-      caption: 'Real Direct2D render: Settings → Appearance in Liquid Light over its volumetric living wallpaper.',
+      src: './assets/shot-themes.jpg',
+      alt: 'Mizu Theme Studio — all 17 themes in Black Hole Eclipse glass',
+      caption: 'Real Direct2D render: Settings → Appearance showing all 17 themes and the new glass M mark in Black Hole Eclipse glass.',
+    },
+    home: {
+      src: './assets/shot-home.jpg',
+      alt: 'Mizu Aurora Frost Home panel with living silk waves and liquid-glass dock',
+      caption: 'Real Direct2D render: Aurora Frost Home panel with music, focus timer, stash/OTP, calendar, agenda, and living silk waves.',
     },
     'black-hole': {
       src: './assets/themes/black-hole.jpg',
@@ -256,13 +261,8 @@
     },
     bar: {
       src: './assets/shot-bar.png',
-      alt: 'Mizu floating liquid-glass bar with islands and Origami Wave Wing Start button',
-      caption: 'Real Direct2D render: Floating liquid-glass islands with Origami Wave Wing Start icon, CPU/RAM/disk meters, weather, and login-code pill.',
-    },
-    about: {
-      src: './assets/shot-about.png',
-      alt: 'Mizu dark glass About page with version and updater',
-      caption: 'Real Direct2D render: Dark frosted glass Settings → About with built-in GitHub updater and GPL-3.0 Smooth attribution.',
+      alt: 'Mizu Black Hole floating liquid-glass dock with the new glass M Start button',
+      caption: 'Real Direct2D render: Floating Eclipse glass islands with the new glass M Start button, CPU/RAM/disk meters, weather, and login-code pill.',
     },
     welcome: {
       src: './assets/shot-welcome.png',
