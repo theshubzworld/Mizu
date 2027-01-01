@@ -6,14 +6,17 @@
     <title>Mizu — Liquid glass for Windows 11</title>
     <meta
       name="description"
-      content="Make Windows 11 yours with Mizu’s floating glass dock, Dynamic Pill, living wallpapers and 17 themes. Free, open source and built in Rust."
+      content="Explore Mizu for Windows 11. Try 17 themes, 10 animated companions, living wallpapers and glass shelves, then save a Setup Card. Free and open source."
     />
     <meta name="theme-color" content="#030a1c" />
     <link rel="canonical" href="https://theshubzworld.github.io/Mizu/" />
-    <meta property="og:title" content="Mizu — Your desktop, in flow." />
+    <meta property="og:title" content="Mizu — Your desktop, alive." />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://theshubzworld.github.io/Mizu/" />
-    <meta property="og:description" content="A floating glass dock, 17 themes and living wallpapers for Windows 11." />
+    <meta
+      property="og:description"
+      content="Try 17 themes, meet 10 animated companions and save a desktop setup for Windows 11."
+    />
     <meta property="og:image" content="https://theshubzworld.github.io/Mizu/assets/og-banner.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="https://theshubzworld.github.io/Mizu/assets/og-banner.png" />
@@ -45,7 +48,9 @@
         </symbol>
         <symbol id="i-pause" viewBox="0 0 24 24" fill="currentColor"><path d="M6 4h4v16H6zm8 0h4v16h-4z" /></symbol>
         <symbol id="i-spark" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M10 4C9 11 8 12 1 13c7 1 8 2 9 9 1-7 2-8 9-9-7-1-8-2-9-9Zm9-4q-.5 4-5 5 4.5.5 5 5 1-4.5 5-5-4-1-5-5Z" />
+          <path
+            d="M10 4C9 11 8 12 1 13c7 1 8 2 9 9 1-7 2-8 9-9-7-1-8-2-9-9Zm9-4q-.5 4-5 5 4.5.5 5 5 1-4.5 5-5-4-1-5-5Z"
+          />
         </symbol>
         <symbol
           id="i-download"
@@ -241,8 +246,8 @@
       <div class="nav wrap">
         <a class="brand" href="#overview"><img alt="" width="48" height="48" src="./assets/mizu-icon-128.png" />Mizu</a>
         <nav id="navigation" aria-label="Main">
-          <a href="#overview" aria-current="location">Overview</a><a href="#features">Features</a><a href="#themes">Themes</a
-          ><a href="#shortcuts">Shortcuts</a><a href="#faq">FAQ</a>
+          <a href="#themes">Themes</a><a href="#companion">Companion</a> <a href="#desktop">Desktop</a
+          ><a href="#customize">Customize</a><a href="#faq">FAQ</a>
         </nav>
         <div class="actions">
           <a class="github" href="https://github.com/theshubzworld/Mizu" aria-label="GitHub repository"
@@ -268,10 +273,10 @@
             Mizu <span data-version>v1.0.9</span><span class="line"></span> What’s new
             <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg
           ></a>
-          <h1>Your desktop, <em>in flow.</em></h1>
+          <h1>Your desktop, <em>alive.</em></h1>
           <p>
-            A floating glass dock, living wallpapers, and a smarter Start menu<br class="wide" />
-            for Windows 11. Free and open source.
+            A glass dock, living wallpapers, and a companion that dances to your music<br class="wide" />
+            on Windows 11. Free and open source.
           </p>
           <div class="cta">
             <a
@@ -280,12 +285,16 @@
               href="https://github.com/theshubzworld/Mizu/releases/download/v1.0.9/Mizu-Setup-1.0.9.exe"
               ><svg class="icon" aria-hidden="true"><use href="#i-win" /></svg> Download for Windows</a
             >
-            <button class="button glass" data-tour>
-              <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg> See it in action
-            </button>
+            <a class="button glass" href="#themes">
+              <svg class="icon" aria-hidden="true"><use href="#i-play" /></svg> Try the desktop
+            </a>
           </div>
         </div>
         <div class="dock" role="group" aria-label="Interactive dock preview">
+          <div class="runway">
+            <button class="buddy" aria-label="Pet the dock companion"></button>
+            <div class="notice" hidden><b>Focus complete</b><span>Time for chai.</span></div>
+          </div>
           <div id="tip" hidden>
             <strong></strong>
             <p></p>
@@ -395,98 +404,30 @@
             ><button title="Paper" aria-label="Paper" data-color="paper" aria-pressed="false"></button>
           </div>
           <span class="line"></span>
+          <label class="hero-picker" title="Change desktop theme">
+            <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg>
+            <span>Themes</span
+            ><select id="hero-theme" aria-label="Change desktop theme">
+              <option value="">Mountain landscape</option>
+            </select>
+          </label>
+          <button id="hero-message" title="Send a notification" aria-label="Send a notification">
+            <svg
+              class="icon"
+              viewBox="0 0 24 24"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M5 10a7 7 0 1 1 14 0q0 4 2 7H3q2-3 2-7ZM10 20q2 2 4 0" />
+            </svg>
+          </button>
           <button class="motion" aria-label="Pause animation">
             <svg class="icon" aria-hidden="true"><use href="#i-pause" /></svg>
           </button>
-        </div>
-      </section>
-      <section id="features" class="wrap block">
-        <div class="eyebrow">
-          <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg> Inside Mizu
-        </div>
-        <h2>More than a <em>dock.</em></h2>
-        <div class="feature-grid">
-          <div class="feature-list">
-            <button data-feature="0" aria-expanded="true">
-              <span
-                >Dynamic Pill <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg></span
-              ><span class="desc"
-                >Follow a song, start a timer, or copy a login code without leaving the window you’re in.</span
-              >
-            </button>
-            <button data-feature="1" aria-expanded="false">
-              <span
-                >Living wallpapers <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg></span
-              ><span class="desc"
-                >Watch the background respond to music and time of day. Set the motion and parallax to your taste.</span
-              >
-            </button>
-            <button data-feature="2" aria-expanded="false">
-              <span
-                >Desktop Companion <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg></span
-              ><span class="desc"
-                >A little companion patrols the dock, dances to your music, and reacts to notifications.</span
-              >
-            </button>
-            <button data-feature="3" aria-expanded="false">
-              <span
-                >Shelf & quick settings <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg></span
-              ><span class="desc"
-                >Pin widgets clear of the dock. Open your calendar, audio controls, and notifications in one place.</span
-              >
-            </button>
-          </div>
-          <div class="playground">
-            <div class="sample">
-              <div class="sample-pill">
-                <span class="cover"></span>
-                <div><b>Midnight Drift</b><small>Mizu Waves</small></div>
-                <span class="equalizer"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-              </div>
-              <div class="cat" data-pose="patrol" hidden>
-                <svg
-                  viewBox="0 0 80 68"
-                  width="70"
-                  height="60"
-                  fill="#fff5e2"
-                  stroke="#251e38"
-                  stroke-width="2.4"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M54 56Q76 60 71 39Q69 33 65 38Q70 52 54 48Z" fill="#ffaf63" />
-                  <path d="M26 38Q13 54 22 62L32 62L37 58L43 62H54Q63 54 49 37Z" />
-                  <path d="M17 23L16 5Q16 1 31 12Q40 10 47 12Q61 0 61 5L60 23C76 56 0 56 17 23Z" />
-                  <path d="M17 20L17 5L30 12Q22 14 17 20M48 12L60 5L59 20Q55 14 48 12" fill="#ffaf63" stroke="none" />
-                  <path class="eyes" d="M28 26v3M49 26v3" stroke-width="4" />
-                  <path class="sleep-eyes" d="M24 28q4 4 8 0M45 28q4 4 8 0" />
-                  <path d="M33 33q3 4 5-1q3 5 6 1" fill="none" />
-                  <path d="M21 33h5M51 33h5" stroke="#ff9e91" stroke-width="3" />
-                  <path d="M24 45Q37 51 53 45" stroke="#e95672" stroke-width="4" />
-                  <circle cx="38" cy="50" r="3.3" fill="#ffc357" stroke-width="1.5" />
-                </svg>
-              </div>
-              <div class="sample-shelf" hidden></div>
-            </div>
-            <div class="options" aria-label="Preview controls" role="group"></div>
-          </div>
-        </div>
-        <div class="details-grid">
-          <article>
-            <svg class="icon" aria-hidden="true"><use href="#i-clipboard" /></svg>
-            <h3>A smarter clipboard</h3>
-            <p>Press Win + V to find copied images, extract text offline, or turn links into QR codes.</p>
-          </article>
-          <article>
-            <svg class="icon" aria-hidden="true"><use href="#i-screen" /></svg>
-            <h3>Every screen, every edge</h3>
-            <p>Move the dock to any edge on each monitor. Choose from 40 languages, including right-to-left layouts.</p>
-          </article>
-          <article>
-            <svg class="icon" aria-hidden="true"><use href="#i-panels" /></svg>
-            <h3>Share your setup</h3>
-            <p>Send your layout as a PNG Setup Card or a short code. Keep a full backup as a TOML file.</p>
-          </article>
         </div>
       </section>
       <section id="themes" class="block gallery">
@@ -494,54 +435,177 @@
           <div class="eyebrow">
             <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg> Theme Studio
           </div>
-          <h2>17 ways to <em>set the mood.</em></h2>
-          <p>Preview a theme here. In Mizu, open Settings → Appearance to try it on your desktop.</p>
-          <div class="screen">
-            <button class="open-image" aria-label="Enlarge theme preview">
-              <img
-                id="preview"
-                loading="lazy"
-                src="./assets/themes/black-hole.jpg"
-                alt="Black Hole desktop with Mizu’s Eclipse glass dock"
-              /><span
-                ><svg class="icon" aria-hidden="true"><use href="#i-zoom" /></svg
-              ></span>
-            </button>
-            <div class="gallery-bar">
-              <div><strong id="scene-name" aria-live="polite">Black Hole</strong><small id="count">01 / 17</small></div>
-              <div class="arrows">
-                <button data-step="-1" aria-label="Previous theme">
-                  <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg></button
-                ><button data-step="1" aria-label="Next theme">
-                  <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
+          <h2>One desktop. <em>17 personalities.</em></h2>
+          <p>Hover to preview. Select a theme to carry it through the demos below.</p>
+          <div class="studio-grid">
+            <div class="screen">
+              <div class="scene main-scene">
+                <div class="wall"></div>
+                <button class="rail" aria-label="Expand sidebar" aria-expanded="false"></button>
+                <div class="mini-clock pane"><b class="timestamp"></b><small class="date"></small></div>
+                <div class="mini-weather pane">☀ &nbsp;22° &nbsp; Sunny</div>
+                <div class="mini-dock pane"></div>
+                <button class="open-image" aria-label="View original app screenshot">
+                  <svg class="icon" aria-hidden="true"><use href="#i-zoom" /></svg>
                 </button>
               </div>
+              <div class="gallery-bar">
+                <div>
+                  <strong id="scene-name" aria-live="polite">Black Hole</strong><small id="count">01 / 17</small>
+                </div>
+                <div class="arrows">
+                  <button data-step="-1" aria-label="Previous theme">
+                    <svg class="icon" aria-hidden="true"><use href="#i-prev" /></svg></button
+                  ><button data-step="1" aria-label="Next theme">
+                    <svg class="icon" aria-hidden="true"><use href="#i-next" /></svg>
+                  </button>
+                </div>
+              </div>
             </div>
+            <div id="theme-list" role="group" aria-label="Select a theme"></div>
           </div>
-          <div id="theme-list" role="group" aria-label="Select a theme"></div>
           <button data-tour class="link">
             View app screenshots <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
           </button>
         </div>
       </section>
-      <section id="shortcuts" class="block wrap split">
+      <section id="companion" class="wrap block center">
+        <div class="eyebrow">Desktop Companion</div>
+        <h2>Meet your <em>companion.</em></h2>
+        <p>Click to pet. Double-click for Bhangra. Pick a friend to join you on the dock.</p>
+        <div id="friends" class="choices" role="group" aria-label="Choose a companion"></div>
+        <div class="stage scene">
+          <div class="wall"></div>
+          <div class="runway">
+            <button class="buddy" aria-label="Pet your companion"></button>
+            <div class="notice" role="status" hidden><b>Focus complete</b><span>Time for chai.</span></div>
+          </div>
+          <div class="plinth pane"></div>
+        </div>
+        <div id="poses" class="choices" role="group" aria-label="Companion behavior"></div>
+        <div class="choices courier">
+          <strong>Notification Courier</strong> <button data-delivery="push">Push from right</button
+          ><button data-delivery="toss">Toss upward</button>
+        </div>
+      </section>
+      <section id="features" class="wrap lab">
         <div>
-          <div class="eyebrow">
-            <svg class="icon" aria-hidden="true"><use href="#i-spark" /></svg> Quick reference
-          </div>
-          <h2>
-            At your<br />
-            <em>fingertips.</em>
-          </h2>
-          <p>Prefer Windows for a certain shortcut? Hand it back under Settings → Shortcuts.</p>
+          <div class="eyebrow">Living Wallpapers</div>
+          <h2>A desktop that <em>reacts.</em></h2>
+          <p>Move across the scene, change the weather or turn up the simulated beat. The preview runs silently.</p>
+          <div class="choices" id="time-mode" role="group" aria-label="Time of day"></div>
+          <div class="choices" id="weather" role="group" aria-label="Weather"></div>
+          <label class="range">Music intensity<input id="beat" type="range" value="45" /><output></output></label>
+          <label class="range">Parallax<input id="depth" type="range" value="55" /><output></output></label>
+          <label class="range">Motion<input id="speed" type="range" value="65" /><output></output></label>
+          <div class="choices" id="albums" role="group" aria-label="Album colors"><strong>Album colors</strong></div>
         </div>
-        <div class="reference">
-          <div class="tabs" role="group" aria-label="Shortcut category">
-            <button data-ref="keyboard">Keyboard</button><button data-ref="mouse">Mouse</button
-            ><button data-ref="cli">CLI</button><button data-ref="backup">Backup</button>
+        <div class="scene climate">
+          <div class="wall"></div>
+          <div class="sky"></div>
+          <div class="particles"></div>
+          <div class="player pane">
+            <i></i>
+            <div><b>Midnight Drift</b><small>Simulated beat</small></div>
+            <div class="meter"></div>
           </div>
-          <div id="commands"></div>
+          <button class="buddy" aria-label="Pet the dancing companion"></button>
         </div>
+      </section>
+      <section id="desktop" class="wrap lab reverse">
+        <div>
+          <div class="eyebrow">Glass Shelves &amp; Widgets</div>
+          <h2>Everything in <em>its place.</em></h2>
+          <p>
+            Hover over the sidebar to expand it. Open a shelf or drag any widget. Use the arrow keys for finer moves.
+          </p>
+          <label class="picker"
+            >Sidebar design
+            <select id="rail-design"></select
+          ></label>
+          <div class="choices" id="shelves" role="group" aria-label="Open a shelf"></div>
+          <button id="reset-layout" class="link">Reset widget positions</button>
+        </div>
+        <div class="scene workspace">
+          <div class="wall"></div>
+          <button class="rail" aria-label="Expand sidebar" aria-expanded="false"></button>
+          <div class="shelf pane" inert>
+            <h3></h3>
+            <div></div>
+          </div>
+          <button class="widget pane"><b class="timestamp"></b><small class="date"></small></button>
+          <button class="widget pane"><b>☀ 22°</b><small>Sunny</small></button>
+          <button class="widget pane"><small>Now playing</small><b>Midnight Drift</b></button>
+          <button class="widget pane"><small>System</small><b>CPU 18%</b><meter value="18" max="100"></meter></button>
+          <button class="widget pane"><small>To-do</small><b>○ Send draft</b><small>✓ Pick colors</small></button>
+        </div>
+      </section>
+      <section id="customize" class="wrap lab">
+        <div>
+          <div class="eyebrow">Motion &amp; Adaptive Glass</div>
+          <h2>Motion you can <em>feel.</em></h2>
+          <p>Pick a preset, then open the panel or move over the dock. Adjust the glass against your wallpaper.</p>
+          <div class="choices" id="presets" role="group" aria-label="Motion preset"></div>
+          <label class="range">Transparency<input type="range" id="transparency" max="95" /><output></output></label>
+          <label class="range">Frosting<input type="range" id="blur" /><output></output></label>
+          <label class="range">Glass fill<input type="range" id="fill" /><output></output></label>
+          <label class="range">Contrast<input type="range" id="contrast" value="50" /><output></output></label>
+          <button class="link" id="reset-glass">Restore theme defaults</button>
+        </div>
+        <div class="scene motion-lab">
+          <div class="wall"></div>
+          <div class="launcher pane">
+            <strong>Start</strong>
+            <div class="launcher-icons"></div>
+          </div>
+          <div class="mini-dock pane"></div>
+          <button class="pane toggle-panel" aria-expanded="true">Close panel</button>
+        </div>
+      </section>
+      <section id="personal" class="gallery block">
+        <div class="wrap">
+          <div class="eyebrow">Living Start Buttons</div>
+          <h2>Make it <em>yours.</em></h2>
+          <p>Choose one of 11 animated marks for the preview docks.</p>
+          <div id="marks" class="choices" role="group" aria-label="Start design"></div>
+          <div class="lab setup">
+            <div>
+              <div class="eyebrow">Setup Cards</div>
+              <h3>Take your setup with you.</h3>
+              <p>
+                Save a PNG or copy a code to import in Mizu under Backup &amp; Share. Both include your theme, glass
+                tint, blur, fill, sidebar design, motion preset and companion.
+              </p>
+              <p class="hint">The Start mark, widget positions, contrast and simulated weather stay in this preview.</p>
+              <div class="choices">
+                <button id="save-card">Save PNG</button><button id="copy-code">Copy setup code</button>
+              </div>
+              <span id="feedback" role="status"></span>
+              <textarea aria-label="Setup code" readonly hidden></textarea>
+              <details>
+                <summary>Sample cards from Mizu</summary>
+                <div id="samples"></div>
+              </details>
+            </div>
+            <canvas width="960" height="540" aria-label="Your Mizu Setup Card"></canvas>
+          </div>
+        </div>
+      </section>
+      <section id="shortcuts" class="wrap extras">
+        <details>
+          <summary>Additional capabilities &amp; shortcuts</summary>
+          <p>
+            Explore clipboard history with OCR, multi-monitor controls, the Dynamic Pill, quick settings and window
+            switching. To let Windows handle a shortcut, open Settings → Shortcuts.
+          </p>
+          <div class="reference">
+            <div class="tabs" role="group" aria-label="Shortcut category">
+              <button data-ref="keyboard">Keyboard</button><button data-ref="mouse">Mouse</button
+              ><button data-ref="cli">CLI</button><button data-ref="backup">Backup</button>
+            </div>
+            <div id="commands"></div>
+          </div>
+        </details>
       </section>
       <section id="faq" class="block wrap split">
         <div>
@@ -558,11 +622,77 @@
         </div>
         <div class="faq">
           <details id="compare">
-            <summary>How does Mizu change Windows 11?</summary>
+            <summary>How does Mizu replace the Windows interface without changing system code?</summary>
             <p>
-              Mizu replaces the taskbar, Start menu, window switcher, and quick settings. You get floating islands, a central
-              activity pill, and theme previews. It runs in native Rust with Windows DirectComposition and keeps your system
-              files intact.
+              Windows Explorer keeps running. In replacement mode, Mizu saves your taskbar settings, turns on auto-hide
+              and makes Explorer’s taskbar windows transparent so clicks pass through. If a taskbar can’t be made
+              transparent, Mizu hides it.
+            </p>
+            <p>
+              Mizu draws the dock, Start menu and panels in its own windows with Direct2D and DirectComposition. When
+              the dock needs reserved space, Mizu registers an app bar with Windows so maximized windows leave room for
+              it.
+            </p>
+            <p>
+              For example, pressing the Windows key can open Mizu’s Start menu because Mizu handles that shortcut while
+              it runs. The original Start menu is still installed. Mizu changes the behavior of the current desktop
+              session without rewriting Explorer or patching Windows system files.
+            </p>
+            <p>
+              Read the source for
+              <a href="https://github.com/theshubzworld/Mizu/blob/main/crates/platform/src/taskbar.rs"
+                >taskbar handling</a
+              >
+              and
+              <a href="https://github.com/theshubzworld/Mizu/blob/main/crates/platform/src/keys.rs"
+                >keyboard shortcuts</a
+              >.
+            </p>
+          </details>
+          <details>
+            <summary>Can I keep the Windows Start menu or Alt+Tab?</summary>
+            <p>
+              Yes. In Settings → Shortcuts, give individual shortcuts back to Windows. Mizu uses a keyboard hook to
+              handle the combinations you assign to it, so you can keep your usual window switcher and still use the
+              dock.
+            </p>
+          </details>
+          <details>
+            <summary>What happens to my system tray icons?</summary>
+            <p>
+              Mizu receives icon updates from apps, keeps a copy for its own tray and forwards the messages to Explorer.
+              Explorer still manages the Windows tray. If Explorer restarts, Mizu checks for its new taskbar windows and
+              reapplies the current layout.
+            </p>
+          </details>
+          <details>
+            <summary>Why do I see both a Windows banner and a Mizu notification?</summary>
+            <p>
+              In Mizu, open Settings → Notifications. Set “Show new ones” to Pill or a screen corner, then turn on “Hide
+              the banners of Windows.” The switch appears when “Show new ones” is enabled.
+            </p>
+            <p>
+              Windows banners can still appear in trial mode or if Mizu lacks permission to read notifications. Calls,
+              alarms and reminders can keep their Windows controls.
+            </p>
+          </details>
+          <details>
+            <summary>How do I use a Setup Card from this page?</summary>
+            <p>
+              Choose a theme and companion, then save your PNG under <a href="#personal">Make it yours</a>. In Mizu,
+              open Settings → Backup &amp; share → Import file and select the original PNG. A screenshot loses the
+              embedded settings.
+            </p>
+            <p>
+              For a text-only option, choose “Copy setup code” here, then “Paste code” in the same settings page.
+              Preview choices such as the Start mark and widget positions are outside the shared preset format.
+            </p>
+          </details>
+          <details>
+            <summary>Will the website change anything on my PC?</summary>
+            <p>
+              The demos run in your browser with artwork rendered by Mizu. The music, weather, system readings and
+              messages are simulated. To use a setup on Windows, download Mizu and import the card or code yourself.
             </p>
           </details>
           <details>
@@ -575,8 +705,9 @@
           <details>
             <summary>How do I get my taskbar back?</summary>
             <p>
-              Quit Mizu or run <code>.\mizu.exe --quit</code>. A separate process restores the taskbar if Mizu crashes. You
-              can also run <code>.\mizu.exe --restore</code> to bring back the taskbar and desktop icons.
+              Quit Mizu or run <code>.\mizu.exe --quit</code>. Mizu restores the saved taskbar settings on exit. A
+              separate guard process checks for an unexpected exit and attempts the same recovery. You can also run
+              <code>.\mizu.exe --restore</code> to bring back the taskbar and desktop icons.
             </p>
           </details>
           <details>
@@ -592,16 +723,26 @@
             <p>
               Yes. The app is licensed under
               <a href="https://github.com/theshubzworld/Mizu/blob/main/LICENSE">GPL-3.0</a> and is based on
-              <a href="https://github.com/fursonek/smooth">Smooth</a>. The Mizu name, icon, and banner belong to Shubz World.
-              <a href="https://github.com/theshubzworld/Mizu#%EF%B8%8F-building-from-source">Build from source</a> with Rust
-              and Visual Studio C++ Build Tools.
+              <a href="https://github.com/fursonek/smooth">Smooth</a>. The Mizu name, icon, and banner belong to Shubz
+              World.
+              <a href="https://github.com/theshubzworld/Mizu#%EF%B8%8F-building-from-source">Build from source</a> with
+              Rust and Visual Studio C++ Build Tools.
+            </p>
+          </details>
+          <details>
+            <summary>What does Mizu add to Smooth?</summary>
+            <p>
+              Mizu builds on Smooth’s Windows shell. You can pair a living wallpaper with a matching sidebar, choose a
+              companion to deliver notifications, and tune the feel of the dock with motion presets and animated Start
+              buttons. Try the <a href="#themes">Theme Studio</a> or <a href="#companion">meet the companions</a> before
+              downloading.
             </p>
           </details>
           <details>
             <summary>Can I bring my Smooth settings?</summary>
             <p>
-              On first launch, Mizu copies your existing Smooth setup into <code>%LOCALAPPDATA%\Mizu</code> and keeps the
-              original files. Legacy SMOOTH1 codes also work.
+              On first launch, Mizu copies your existing Smooth setup into <code>%LOCALAPPDATA%\Mizu</code> and keeps
+              the original files. Legacy SMOOTH1 codes also work.
             </p>
           </details>
         </div>
@@ -610,7 +751,9 @@
         <div class="wrap">
           <img loading="lazy" src="./assets/icon-512.png" alt="" width="128" height="128" />
           <h2>Make Windows <em>yours.</em></h2>
-          <p>Windows 11 x64 &nbsp; · &nbsp; <span data-version>v1.0.9</span> &nbsp; · &nbsp; No admin rights required</p>
+          <p>
+            Windows 11 x64 &nbsp; · &nbsp; <span data-version>v1.0.9</span> &nbsp; · &nbsp; No admin rights required
+          </p>
           <div class="cta">
             <a
               class="button primary"
@@ -627,8 +770,8 @@
           <details class="verify">
             <summary>Unsigned builds · Verify SHA-256</summary>
             <p>
-              Use <code>Get-FileHash .\mizu.exe</code> in PowerShell, substituting the installer filename if needed. Compare
-              the result with the matching checksum below.
+              Use <code>Get-FileHash .\mizu.exe</code> in PowerShell, substituting the installer filename if needed.
+              Compare the result with the matching checksum below.
             </p>
             <div>
               <b data-name="setup">Mizu-Setup-1.0.9.exe</b> · <span data-size="setup">2.30 MB</span
@@ -645,7 +788,9 @@
     <footer class="wrap">
       <div class="footer-top">
         <div>
-          <a class="brand" href="#overview"><img alt="" width="48" height="48" src="./assets/mizu-icon-128.png" />Mizu</a>
+          <a class="brand" href="#overview"
+            ><img alt="" width="48" height="48" src="./assets/mizu-icon-128.png" />Mizu</a
+          >
           <p>Made by <a href="https://github.com/theshubzworld">Shubz World</a></p>
         </div>
         <div>
@@ -658,7 +803,8 @@
           <b>Community</b><a href="https://discord.gg/pazYhfvaf">Discord</a
           ><a href="https://github.com/theshubzworld/Mizu/issues">Report an issue</a
           ><a href="https://buymeacoffee.com/shubzworld">Buy me a coffee</a
-          ><a href="https://theinstadna.com">The Insta DNA</a><a href="https://instagram.com/theinstadna">@theinstadna</a
+          ><a href="https://theinstadna.com">The Insta DNA</a
+          ><a href="https://instagram.com/theinstadna">@theinstadna</a
           ><a href="https://instagram.com/shubz.ai.labs">@shubz.ai.labs</a>
         </div>
         <div id="more-apps">
@@ -673,7 +819,12 @@
             ><a href="https://theshubzworld.github.io/OwliO/" title="OwliO"
               ><img loading="lazy" src="./assets/owlio-icon-128.png" width="36" height="36" alt="OwliO" /></a
             ><a href="https://theshubzworld.github.io/LiftDaFrame/" title="LiftDaFrame"
-              ><img loading="lazy" src="./assets/liftdaframe-icon-128.png" width="36" height="36" alt="LiftDaFrame" /></a
+              ><img
+                loading="lazy"
+                src="./assets/liftdaframe-icon-128.png"
+                width="36"
+                height="36"
+                alt="LiftDaFrame" /></a
             ><a href="https://theshubzworld.github.io/WinMaid/" title="WinMaid"
               ><img loading="lazy" src="./assets/winmaid-icon-128.png" width="36" height="36" alt="WinMaid"
             /></a>
