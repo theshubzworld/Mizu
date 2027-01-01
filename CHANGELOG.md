@@ -2,6 +2,11 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.9
+
+- Added a **Community & support** section in **Settings → About** with direct links to **Buy Me a Coffee**, the **Mizu Discord**, and **GitHub**.
+- Refreshed the README and website showcase with real `Black Hole` Theme Studio, `Aurora Frost` Home panel, and floating dock renders.
+
 ## 1.0.8
 
 - Mizu now uses a flowing glass M with blue and violet folds and a warm amber tip. The Windows app, installer, and uninstaller share the new icon.

@@ -1750,6 +1750,10 @@ fn about(l: &mut List) {
     l.toggle(tr("Look for new versions"), tr("Asks GitHub a few times a day; nothing is installed by itself"), cfg.general.updates, |c| c.general.updates ^= true);
     l.note(tr("Free software under the GPL 3.0 licence. Based on Smooth; an independent project, not connected with Microsoft."));
     l.button(tr("Quit"), tr("The Windows taskbar comes back at once"), tr("Quit"), Act::Quit);
+    l.section(tr("Community & support"));
+    l.button(tr("Support Mizu"), tr("Optional tip to support development"), tr("Buy Me a Coffee"), Act::Url("https://buymeacoffee.com/shubzworld".into()));
+    l.button(tr("Discord"), tr("Get help, share themes, and suggest features"), tr("Join"), Act::Url("https://discord.gg/pazYhfvaf".into()));
+    l.button(tr("GitHub"), tr("Source code, releases, and bug reports"), tr("Open"), Act::Url("https://github.com/theshubzworld/Mizu".into()));
 }
 
 /// Limits from anywhere, in the format of `usage::own`.
