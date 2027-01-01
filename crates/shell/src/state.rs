@@ -1197,7 +1197,13 @@ impl State {
     }
     /// The time at `secs` as the bar shows it.
     pub fn bar_clock(&self, secs: i64) -> String {
-        if self.cfg.status.seconds {
+        self.clock_at(secs, self.cfg.status.seconds)
+    }
+    pub fn home_clock(&self) -> String {
+        self.clock_at(self.now, self.cfg.pill.seconds)
+    }
+    fn clock_at(&self, secs: i64, seconds: bool) -> String {
+        if seconds {
             smooth_core::date::clock_seconds(secs, self.h24())
         } else {
             self.clock(smooth_core::date::minutes(secs))
@@ -1455,6 +1461,13 @@ impl State {
     fn heard(&self, t: &os::media::Track) -> bool {
         self.cfg.pill.music && !self.cfg.pill.quiet.contains(&t.app)
     }
+    /// A pause hides only the collapsed pill. Home and the player keep their resume controls.
+    fn pill_music(&self, now: Instant) -> Option<&os::media::Track> {
+        self.music().filter(|t| t.playing || !self.cfg.pill.hide_when_paused || self.gives_way().is_some_and(|until| until > now))
+    }
+    pub fn showing_song_news(&self, now: Instant) -> bool {
+        self.song_until.is_some_and(|until| until > now) && self.pill_music(now).is_some()
+    }
     /// The number of the line that is being sung.
     pub fn line(&self) -> Option<usize> {
         lyrics::line_at(self.lyrics.as_ref()?, self.music()?.now())
@@ -1495,7 +1508,7 @@ impl State {
             Pill::Toast
         } else if self.tells(monitor) && self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
-        } else if self.music().is_some() && self.song_until.is_some_and(|t| t > now) {
+        } else if self.showing_song_news(now) {
             Pill::Media
         } else {
             self.pill_rest()
@@ -1503,15 +1516,17 @@ impl State {
     }
     /// What it shows when nothing has just happened. That can last for hours.
     pub fn pill_rest(&self) -> Pill {
+        let now = Instant::now();
+        let music = self.pill_music(now);
         if self.timer.is_some() {
             Pill::Timer
-        } else if self.music().is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
+        } else if music.is_some_and(|t| t.playing || self.keys.is_some_and(|k| k.hold)) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
-        } else if self.music().is_some() && self.gives_way().is_none_or(|t| t > Instant::now()) {
+        } else if music.is_some() && self.gives_way().is_none_or(|t| t > now) {
             Pill::Media
         } else {
             Pill::Idle
@@ -1522,7 +1537,7 @@ impl State {
     pub fn between_songs(&self, next: Option<&os::media::Track>, open: bool) -> bool {
         let Some(now) = &self.track else { return false };
         let Some(next) = next else { return true };
-        !open && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
+        !open && !self.cfg.pill.hide_when_paused && now.playing && !next.playing && now.app == next.app && (self.next_event().is_some() || !self.busy_agents().is_empty())
     }
     /// How long the pill shows what has become of the music, if that is news.
     pub fn song_news(&self, next: Option<&os::media::Track>) -> Option<Duration> {
@@ -1533,9 +1548,13 @@ impl State {
             (was.playing != is.playing).then_some(Duration::from_millis(1500))
         }
     }
-    /// When silent music leaves the pill to what the user has chosen to see there. The greeting has always waited for its end.
+    /// Use the existing one-shot pill timer, even when the resting content is the greeting.
     pub fn gives_way(&self) -> Option<Instant> {
-        self.silent.filter(|_| self.cfg.pill.at_rest != AtRest::Greeting).map(|t| t + SILENCE)
+        if self.cfg.pill.hide_when_paused {
+            self.silent.map(|t| t + Duration::from_secs(1))
+        } else {
+            self.silent.filter(|_| self.cfg.pill.at_rest != AtRest::Greeting).map(|t| t + SILENCE)
+        }
     }
     /// What the pill of an upright bar tells in full once, and then in short. `None`: nothing, or something that says so itself.
     pub fn pill_news(&self) -> Option<String> {
@@ -1888,6 +1907,48 @@ pub mod tests {
         st.track = None;
         assert_eq!((st.pill_news(), st.pill_lies(1)), (None, false));
         assert_ne!(playing, st.pill_news());
+    }
+    #[test]
+    fn home_and_status_clocks_choose_seconds_independently() {
+        use smooth_core::config::Clock;
+        let mut st = with(vec![]);
+        st.now = 22 * 3600 + 5 * 60 + 32;
+        for format in [Clock::H12, Clock::H24] {
+            st.cfg.general.clock = format;
+            let short = st.clock(minutes(st.now));
+            let long = smooth_core::date::clock_seconds(st.now, st.h24());
+            assert!(long.contains(":05:32"));
+            for (home, bar) in [(true, false), (false, true), (true, true), (false, false)] {
+                st.cfg.pill.seconds = home;
+                st.cfg.status.seconds = bar;
+                assert_eq!(&st.home_clock(), if home { &long } else { &short });
+                assert_eq!(&st.bar_clock(st.now), if bar { &long } else { &short });
+            }
+        }
+    }
+    #[test]
+    fn paused_player_yields_after_one_second_even_with_hover_keys_and_song_news() {
+        let mut st = with(vec![]);
+        st.cfg.pill.hide_when_paused = true;
+        st.track = Some(track("player", false));
+        let paused = Instant::now();
+        st.silent = Some(paused);
+        let deadline = paused + Duration::from_secs(1);
+        assert_eq!(st.gives_way(), Some(deadline));
+        assert!(st.pill_music(deadline - Duration::from_millis(1)).is_some());
+        assert!(st.pill_music(deadline).is_none());
+        st.keys = Some(Keys { monitor: 1, width: 200.0, hold: true });
+        st.song_until = Some(paused + Duration::from_secs(30));
+        st.silent = paused.checked_sub(Duration::from_secs(2));
+        assert_eq!(st.pill(1), Pill::Idle);
+        assert!(st.music().is_some(), "Home can still resume the track");
+        st.cfg.pill.at_rest = AtRest::Nothing;
+        assert!(st.pill_away(1));
+        st.track = Some(track("player", true));
+        st.silent = None;
+        st.song_until = None;
+        st.keys = None;
+        assert_eq!(st.pill(1), Pill::Media);
     }
     #[test]
     fn the_pill_keeps_the_song_until_the_next_one() {

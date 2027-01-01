@@ -56,7 +56,7 @@ pub mod topic {
     pub const GPU: u32 = 1 << 30;
     pub const STATS: u32 = CPU | MEMORY | DISKS | TRAFFIC | GPU;
     pub const KEYBOARD: u32 = 1 << 28;
-    /// Another second on the clock of the bar.
+    /// Another second on a visible clock that displays seconds.
     pub const SECOND: u32 = 1 << 29;
     pub const DESKTOP: u32 = 1 << 31;
     pub const ALL: u32 = u32::MAX;
@@ -102,12 +102,12 @@ pub fn title(st: &State, w: &What) -> String {
     }
 }
 
-pub fn topics(w: &What) -> u32 {
+pub fn topics(st: &State, w: &What) -> u32 {
     use smooth_core::config::Island as I;
     use topic::*;
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS | KEYBOARD | WEATHER,
-        What::Island(I::Status) => CLOCK | SECOND | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD,
+        What::Island(I::Status) => CLOCK | NET | SOUND | POWER | WEATHER | PRIVACY | KEYBOARD | if st.cfg.status.seconds { SECOND } else { 0 },
         What::Island(I::Tray) | What::Widget(I::Tray) => TRAY | ICONS,
         What::Island(I::ShowDesktop) => 0,
         What::Island(I::Desktops) => APPS,
@@ -124,7 +124,7 @@ pub fn topics(w: &What) -> u32 {
         What::Island(I::ScreenTime) | What::Widget(I::ScreenTime) => SCREEN | ICONS | VIEW,
         What::Island(I::Wallpaper) | What::Widget(I::Wallpaper) => WALL | ICONS | VIEW | MEDIA,
         What::Widget(_) => VIEW,
-        What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE,
+        What::Home => MEDIA | SOUND | TIMER | NOTES | ICONS | AGENDA | CLOCK | LISTS | EDIT | VIEW | UPDATE | if st.cfg.pill.seconds { SECOND } else { 0 },
         What::Player => MEDIA | SOUND | ICONS | VIEW,
         What::Start | What::StartFolder(_) => SEARCH | ICONS | APPS | EDIT | VIEW,
         What::Calendar => AGENDA | CLOCK | EDIT | VIEW,
@@ -348,6 +348,20 @@ pub fn body(ui: &mut Ui, w: &What) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_clocks_with_seconds_redraw_every_second() {
+        use smooth_core::config::Island;
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for (home, status) in [(false, false), (true, false), (false, true), (true, true)] {
+            st.cfg.pill.seconds = home;
+            st.cfg.status.seconds = status;
+            let ticks = |w| topics(&st, &w) & topic::SECOND != 0;
+            assert_eq!(ticks(What::Home), home);
+            assert_eq!(ticks(What::Island(Island::Status)), status);
+            assert!(!ticks(What::DesktopClock) && !ticks(What::Island(Island::Pill)));
+        }
+    }
     #[test]
     fn only_the_list_changes_under_the_same_chrome() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };

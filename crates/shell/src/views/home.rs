@@ -3,7 +3,7 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{countdown, minutes, part, Part};
+use smooth_core::date::{countdown, part, Part};
 use smooth_core::i18n::{capital, pair, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
@@ -144,9 +144,17 @@ pub fn draw(ui: &mut Ui) {
         ui.spot(b, &tr("Update to {}").replace("{}", &r.version.to_string()), 15.0, Act::Open(What::Update));
         head.cut_right(8.0);
     }
-    let time = st.clock(minutes(st.now));
-    let w = ui.p.measure(&time, 30.0, 600) + 6.0;
-    ui.right(&time, head.cut_right(w), 30.0, 600, c.text);
+    let time = st.home_clock();
+    // Keep the greeting stable as seconds change, even with a proportional font.
+    let (w, size) = if st.cfg.pill.seconds {
+        let sample = time.replace(|c: char| c.is_ascii_digit(), "8");
+        let width = ui.p.measure(&sample, 30.0, 600) + 6.0;
+        let available = width.min(head.w * 0.5);
+        (available, 30.0 * available / width)
+    } else {
+        (ui.p.measure(&time, 30.0, 600) + 6.0, 30.0)
+    };
+    ui.right(&time, head.cut_right(w), size, 600, c.text);
     head.cut_right(10.0);
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     let mut date = capital(&st.long_date(st.today()));

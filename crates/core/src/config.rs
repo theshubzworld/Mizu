@@ -1115,6 +1115,8 @@ impl Status {
 #[serde(default)]
 pub struct PillCfg {
     pub at_rest: AtRest,
+    /// Seconds in the expanded Home header, independent of the status island.
+    pub seconds: bool,
     /// For `AtRest::Words`. Empty: the greeting.
     pub words: String,
     /// Show the brightness, and not the bubble of Windows.
@@ -1122,6 +1124,8 @@ pub struct PillCfg {
     /// Caps Lock, Num Lock and another sound output show for a moment.
     pub changes: bool,
     pub music: bool,
+    /// Return the collapsed pill to its normal content one second after pausing.
+    pub hide_when_paused: bool,
     /// Players whose music it leaves out, by the names Windows has for them.
     pub quiet: Vec<String>,
     /// Keys for the music while it is pointed at.
@@ -1563,7 +1567,20 @@ impl Default for Status {
 }
 impl Default for PillCfg {
     fn default() -> Self {
-        Self { at_rest: AtRest::Greeting, words: String::new(), brightness: true, changes: false, music: true, quiet: vec![], keys: true, progress: false, player: false, lyrics: false }
+        Self {
+            at_rest: AtRest::Greeting,
+            seconds: false,
+            words: String::new(),
+            brightness: true,
+            changes: false,
+            music: true,
+            hide_when_paused: false,
+            quiet: vec![],
+            keys: true,
+            progress: false,
+            player: false,
+            lyrics: false,
+        }
     }
 }
 impl Default for Home {
@@ -1933,6 +1950,15 @@ mod tests {
         assert_eq!(c.status, Status { date: DateShows::Full, ..Default::default() });
         assert_eq!((c.bar, c.general), Default::default());
         assert!(Config::default().with("nothing.date = 1").is_none() && Config::default().with("full").is_none());
+    }
+    #[test]
+    fn pill_preferences_are_independent_and_backward_compatible() {
+        let old = Config::parse("[status]\nseconds = true\n[pill]\nmusic = false");
+        assert!(old.status.seconds);
+        assert!(!old.pill.seconds && !old.pill.hide_when_paused && !old.pill.music);
+        let cfg = Config::parse("[status]\nseconds = false\n[pill]\nseconds = true\nhide_when_paused = true");
+        let saved = Config::parse(&toml::to_string_pretty(&cfg).unwrap());
+        assert!(saved.pill.seconds && saved.pill.hide_when_paused && !saved.status.seconds);
     }
     #[test]
     fn symbols_stay_until_they_are_hidden() {

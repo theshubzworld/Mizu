@@ -460,9 +460,11 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "status.keyboard",
             "status.keyboard_pill",
             "pill.at_rest",
+            "pill.seconds",
             "pill.brightness",
             "pill.changes",
             "pill.music",
+            "pill.hide_when_paused",
             "pill.keys",
             "pill.progress",
             "pill.player",
@@ -967,6 +969,7 @@ fn pill(l: &mut List) {
     let st = l.ui.st;
     let cfg = &st.cfg;
     l.section(tr("Pill"));
+    l.toggle(tr("Show seconds in Pill"), tr("Home"), cfg.pill.seconds, |c| c.pill.seconds ^= true);
     let rests = at_rest();
     let widest = rests.iter().map(|r| l.ui.p.measure(r.1, 13.0, 600)).fold(0.0, f32::max);
     let label = rests.iter().find(|r| r.0 == cfg.pill.at_rest).map_or("", |r| r.1);
@@ -979,6 +982,7 @@ fn pill(l: &mut List) {
     }
     l.toggle(tr("Music"), tr("What plays is listed below, so that you can leave it out"), cfg.pill.music, |c| c.pill.music ^= true);
     if cfg.pill.music {
+        l.toggle(tr("Hide media player when paused"), "", cfg.pill.hide_when_paused, |c| c.pill.hide_when_paused ^= true);
         let mut all: Vec<&String> = cfg.pill.quiet.iter().chain(st.players.iter().map(|p| &p.app)).collect();
         all.sort();
         all.dedup();

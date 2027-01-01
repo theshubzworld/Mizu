@@ -2,6 +2,13 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.10
+
+Two new options in **Settings → Islands → Pill** are off by default.
+
+- **Show seconds in Pill** adds seconds to the clock beside the greeting when you open the Pill. The Status Island and desktop clocks keep their own settings.
+- **Hide media player when paused** brings back the collapsed Pill’s usual content one second after you pause. The player returns when playback resumes. You can still resume from the expanded Pill.
+
 ## 1.0.9
 
 - Added a **Community & support** section in **Settings → About** with direct links to **Buy Me a Coffee**, the **Mizu Discord**, and **GitHub**.
