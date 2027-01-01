@@ -566,11 +566,11 @@ fn draw_event_horizon(ui: &mut Ui, stage: RailStage) {
     let light_y = rows.y + (center.unwrap_or(1) as f32 + 0.5) * step;
     ui.p.fill_gradient(a, rad, &[(0.0, rgb(0x211725).alpha(0.9)), (0.47, rgb(0x080912).alpha(0.86)), (1.0, rgb(0x171630).alpha(0.84))], false);
     ui.p.stroke(a.inset(0.7, 0.7), rad, 1.0, amber.alpha(0.44));
-    ui.p.stroke(a.inset(2.7, 2.7), rad-2.0, 0.8, violet.alpha(0.18));
+    ui.p.stroke(a.inset(2.7, 2.7), rad - 2.0, 0.8, violet.alpha(0.18));
     // A warm reflection follows the selected row along the leading glass edge.
     let edge_y = light_y.clamp(a.y + 53.0, a.bottom() - 53.0);
     ui.p.radial_glow(a.x + 13.0, edge_y, 13.0, 48.0, amber.alpha(0.34));
-    ui.p.fill_gradient(rect(a.x + 1.0, edge_y-32.0, 1.7, 64.0), 0.85, &[(0.0, amber.alpha(0.0)), (0.5, pearl), (1.0, amber.alpha(0.0))], false);
+    ui.p.fill_gradient(rect(a.x + 1.0, edge_y - 32.0, 1.7, 64.0), 0.85, &[(0.0, amber.alpha(0.0)), (0.5, pearl), (1.0, amber.alpha(0.0))], false);
 
     for (i, tab) in RailTab::ALL.into_iter().enumerate() {
         let selected = active == Some(tab);
@@ -587,7 +587,9 @@ fn draw_event_horizon(ui: &mut Ui, stage: RailStage) {
         s.role = Role::Toggle(selected);
 
         // Only the artwork moves. Fixed row bounds keep adjacent targets stable.
-        let pull = if st.reduced_motion() { 0.0 } else {
+        let pull = if st.reduced_motion() {
+            0.0
+        } else {
             match center.map(|n| n.abs_diff(i)) {
                 Some(0) => 1.0,
                 Some(1) => 0.28,

@@ -1,45 +1,85 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-62 -62 1378 1378" fill="none">
+  <title>Mizu</title>
   <defs>
-    <linearGradient id="wingL" x1="0%" y1="15%" x2="85%" y2="95%">
-      <stop offset="0%" stop-color="#e0f7ff"/>
-      <stop offset="35%" stop-color="#38bdf8"/>
-      <stop offset="100%" stop-color="#1d4ed8"/>
+    <linearGradient id="left" x1="218" y1="589" x2="322" y2="807" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#123882"/>
+      <stop offset=".35" stop-color="#10194d"/>
+      <stop offset=".69" stop-color="#342696"/>
+      <stop offset=".91" stop-color="#764cf4"/>
+      <stop offset="1" stop-color="#dda6ff"/>
     </linearGradient>
-    <linearGradient id="wingR" x1="100%" y1="10%" x2="15%" y2="95%">
-      <stop offset="0%" stop-color="#fff1f2"/>
-      <stop offset="38%" stop-color="#fb7185"/>
-      <stop offset="78%" stop-color="#8b5cf6"/>
-      <stop offset="100%" stop-color="#1e3a8a"/>
+    <radialGradient id="lilac" cx="47" cy="941" r="352" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffaff"/>
+      <stop offset=".23" stop-color="#fabafa"/>
+      <stop offset=".55" stop-color="#926bff" stop-opacity=".8"/>
+      <stop offset="1" stop-color="#4078ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="right" x1="1015" y1="554" x2="901" y2="813" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#45276d"/>
+      <stop offset=".38" stop-color="#27153d"/>
+      <stop offset=".71" stop-color="#562140"/>
+      <stop offset="1" stop-color="#c8645e"/>
     </linearGradient>
-    <linearGradient id="body" x1="20%" y1="0%" x2="80%" y2="100%">
-      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96"/>
-      <stop offset="45%" stop-color="#7dd3fc" stop-opacity="0.94"/>
-      <stop offset="100%" stop-color="#2563eb" stop-opacity="0.98"/>
+    <radialGradient id="amber" cx="1171" cy="975" r="413" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fffefa"/>
+      <stop offset=".18" stop-color="#ffefac"/>
+      <stop offset=".37" stop-color="#ffad68"/>
+      <stop offset=".64" stop-color="#db737a" stop-opacity=".6"/>
+      <stop offset="1" stop-color="#ba5684" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="blue" cx="505" cy="552" r="264" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#152152"/>
+      <stop offset=".42" stop-color="#334786"/>
+      <stop offset=".76" stop-color="#628fea"/>
+      <stop offset=".95" stop-color="#b2ebff"/>
+      <stop offset="1" stop-color="#effdff"/>
+    </radialGradient>
+    <linearGradient id="fold" x1="538" y1="549" x2="733" y2="748" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fafcff"/>
+      <stop offset=".22" stop-color="#9ed4ff"/>
+      <stop offset=".49" stop-color="#6189eb"/>
+      <stop offset=".73" stop-color="#6576ce"/>
+      <stop offset="1" stop-color="#efe5ff"/>
     </linearGradient>
-    <linearGradient id="crest" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#fef08a"/>
-      <stop offset="100%" stop-color="#f97316"/>
+    <radialGradient id="violet" cx="840" cy="404" r="366" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#27224e"/>
+      <stop offset=".38" stop-color="#424198"/>
+      <stop offset=".68" stop-color="#8379fa"/>
+      <stop offset=".87" stop-color="#ecb9fc"/>
+      <stop offset="1" stop-color="#fff4cb"/>
+    </radialGradient>
+    <linearGradient id="light" x1="641" y1="852" x2="891" y2="286" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset=".23" stop-color="#ffbc77" stop-opacity=".83"/>
+      <stop offset=".54" stop-color="#cc68ab" stop-opacity="0"/>
+      <stop offset=".85" stop-color="#ef857e" stop-opacity="0"/>
+      <stop offset="1" stop-color="#ffc089" stop-opacity=".9"/>
     </linearGradient>
-    <filter id="ds" x="-15%" y="-15%" width="130%" height="130%">
-      <feDropShadow dx="0" dy="9" stdDeviation="9" flood-color="#0b1228" flood-opacity="0.26"/>
-    </filter>
+    <linearGradient id="rim">
+      <stop stop-color="#f5c2ff"/>
+      <stop offset=".25" stop-color="#bce9ff"/>
+      <stop offset=".54" stop-color="#fff"/>
+      <stop offset=".8" stop-color="#ffdcf3"/>
+      <stop offset="1" stop-color="#ffe592"/>
+    </linearGradient>
+    <path id="outline" d="M33 912C33 798 218 389 374 389C479 389 542 549 607 581C711 416 820 288 913 288C1082 288 1220 758 1220 912C1220 1014 1054 977 909 830Q831 751 784 718C717 797 659 871 610 871C552 871 489 778 437 709C319 709 154 954 62 954Q33 954 33 912Z"/>
+    <clipPath id="edge"><use href="#outline"/></clipPath>
   </defs>
-  <g filter="url(#ds)" transform="translate(256, 256) scale(1.06) translate(-256, -256)">
-    <!-- Left soaring glass wing -->
-    <path d="M256 276 L58 122 C44 112 52 92 70 98 L244 186 Z" fill="url(#wingL)"/>
-    <!-- Right soaring sunset glass wing -->
-    <path d="M256 276 L454 122 C468 112 460 92 442 98 L268 186 Z" fill="url(#wingR)"/>
-    <!-- Inner origami faceted folds creating crisp 'M' valley -->
-    <path d="M66 106 L160 356 C166 372 186 370 194 356 L256 254 Z" fill="url(#wingL)" opacity="0.90"/>
-    <path d="M446 106 L352 356 C346 372 326 370 318 356 L256 254 Z" fill="url(#wingR)" opacity="0.92"/>
-    <!-- Center translucent crystal chest & tail -->
-    <path d="M256 176 L328 292 L256 426 L184 292 Z" fill="url(#body)"/>
-    <!-- Specular crystal facet highlight -->
-    <path d="M256 176 L296 276 L256 320 L216 276 Z" fill="#ffffff" opacity="0.48"/>
-    <!-- Crisp inner origami facet lines -->
-    <path d="M256 176 L256 426" stroke="#ffffff" stroke-opacity="0.32" stroke-width="2.5"/>
-    <!-- Golden origami crest diamond -->
-    <path d="M256 86 L282 128 L256 166 L230 128 Z" fill="url(#crest)"/>
-    <path d="M256 86 L282 128 L256 128 Z" fill="#ffffff" opacity="0.48"/>
+  <g clip-path="url(#edge)">
+    <path fill="url(#left)" d="M0 250H650V990H0Z"/>
+    <path fill="#487bff" opacity=".3" d="M58 935Q168 576 320 619C163 680 177 911 58 935Z"/>
+    <path fill="url(#lilac)" d="M0 300H650V990H0Z"/>
+    <path fill="url(#right)" d="M640 250H1254V990H640Z"/>
+    <path fill="#ad8dfa" opacity=".27" d="M979 550C1140 564 1134 798 1220 928C1080 770 1076 603 979 550Z"/>
+    <path fill="url(#amber)" d="M640 250H1254V990H640Z"/>
+    <path fill="url(#blue)" d="M47 817C114 641 209 548 301 574C385 598 412 696 484 696C535 696 576 629 607 581L652 441L416 284L169 354Z"/>
+    <path fill="url(#fold)" d="M374 620C414 663 436 696 484 696C535 696 576 629 607 581L799 263L930 282C727 307 736 871 610 871C552 871 489 778 437 709Q404 651 374 620Z"/>
+    <path fill="#d3ebff" opacity=".2" d="M477 697C648 730 709 720 754 520C718 707 682 862 610 871Q563 878 457 693Z"/>
+    <path id="crest" fill="url(#violet)" d="M610 871C736 871 727 307 930 282L1170 315L1195 770C1165 622 1123 535 1042 535C860 535 714 871 610 871Z"/>
+    <use href="#crest" fill="url(#light)"/>
+    <g stroke="url(#rim)" stroke-width="6">
+      <path d="M47 817C114 641 209 548 301 574C385 598 412 696 484 696C535 696 576 629 607 581M610 871C736 871 727 307 930 282M1195 770C1165 622 1123 535 1042 535C860 535 714 871 610 871"/>
+      <use href="#outline" stroke-width="11"/>
+    </g>
   </g>
 </svg>

@@ -690,7 +690,7 @@ pub fn letter(p: &Painter, c: &Palette, name: &str, r: Rect) {
     p.text(&l, r, Ui::style(r.h * 0.5, 600, c.dim, Align::Center));
 }
 
-/// Embedded 256x256 Mizu 2C transparent brand mark decoded once per thread for Start, Settings & Welcome.
+/// Embedded 256x256 Mizu glass M mark decoded once per thread for Start, Settings & Welcome.
 pub fn draw_app_mark(p: &Painter, c: &Palette, r: Rect) {
     thread_local! {
         static MARK: std::cell::OnceCell<Option<Rc<Bitmap>>> = const { std::cell::OnceCell::new() };

@@ -400,7 +400,7 @@ mod tests {
         for size in [26, 50] {
             for style in StartButton::LIVING {
                 let pixels = easel.gfx.offscreen(size, size, 1.0, |p| illuminate(p, style, p.area()))?;
-                let bright = pixels.chunks_exact(4).filter(|px| px[3] > 100).count();
+                let bright = pixels.as_chunks::<4>().0.iter().filter(|px| px[3] > 100).count();
                 assert!(bright > 10, "{style:?} at {size}px has no visible illumination");
                 assert!(bright < (size * size) as usize / 2, "{style:?} at {size}px obscures the base");
             }

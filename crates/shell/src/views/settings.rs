@@ -1194,11 +1194,7 @@ fn start_gallery(l: &mut List) {
                 }
             }
             ui.center(name, inner, 12.0, if on { 600 } else { 400 }, c.text);
-            let act = if style == StartButton::Picture {
-                Act::ChooseIcon(super::bar::START.into())
-            } else {
-                Act::Set(Rc::new(move |c| c.bar.start_button = style))
-            };
+            let act = if style == StartButton::Picture { Act::ChooseIcon(super::bar::START.into()) } else { Act::Set(Rc::new(move |c| c.bar.start_button = style)) };
             let spot = ui.spot(r, name, 14.0, act);
             spot.role = Role::Radio(on);
             spot.pic = key;

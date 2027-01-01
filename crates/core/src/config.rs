@@ -354,40 +354,13 @@ choice!(
 );
 choice!(
     /// What the Start button looks like. `Picture`: the one chosen for it under `icons`.
-    StartButton {
-        Smooth,
-        Squares,
-        LiquidDrop,
-        CoreRing,
-        FlowCurve,
-        EdgeFold,
-        InfinityFlow,
-        LightHalo,
-        SpiralCore,
-        BeamCircle,
-        OrbitDot,
-        FluidX,
-        WaveMotion,
-        Picture,
-        Hidden
-    }
+    StartButton { Smooth, Squares, LiquidDrop, CoreRing, FlowCurve, EdgeFold, InfinityFlow, LightHalo, SpiralCore, BeamCircle, OrbitDot, FluidX, WaveMotion, Picture, Hidden }
 );
 
 impl StartButton {
     /// The 11 living glass Start button designs (concepts 1, 2, 4, 5, 6, 8, 10, 12, 14, 15, 16).
-    pub const LIVING: [StartButton; 11] = [
-        Self::LiquidDrop,
-        Self::CoreRing,
-        Self::FlowCurve,
-        Self::EdgeFold,
-        Self::InfinityFlow,
-        Self::LightHalo,
-        Self::SpiralCore,
-        Self::BeamCircle,
-        Self::OrbitDot,
-        Self::FluidX,
-        Self::WaveMotion,
-    ];
+    pub const LIVING: [StartButton; 11] =
+        [Self::LiquidDrop, Self::CoreRing, Self::FlowCurve, Self::EdgeFold, Self::InfinityFlow, Self::LightHalo, Self::SpiralCore, Self::BeamCircle, Self::OrbitDot, Self::FluidX, Self::WaveMotion];
 
     /// Whether this Start button uses a procedural living glass mark with breathing motion.
     pub fn is_living(self) -> bool {

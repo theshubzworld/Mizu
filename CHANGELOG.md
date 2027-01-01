@@ -2,6 +2,12 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.8
+
+- Mizu now uses a flowing glass M with blue and violet folds and a warm amber tip. The Windows app, installer, and uninstaller share the new icon.
+- The icon includes nine sizes from 16 to 256 pixels, with extra space around the tips and adjustments for small displays.
+- Updated the in-app mark, README banner, website artwork, and favicon. Settings and app behavior are unchanged.
+
 ## 1.0.7
 
 - Added the 17th Theme Studio preset: **Black Hole**, pairing Eclipse glass and amber highlights with a moving accretion disk and violet star field (`EventHorizon` shelf style and `BlackHole` living wallpaper).

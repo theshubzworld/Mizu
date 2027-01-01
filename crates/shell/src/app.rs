@@ -3673,7 +3673,11 @@ impl App {
                     .find_map(|d| {
                         let (x, y) = d.point(sx, sy);
                         let (w, h) = (d.ctx.w, d.ctx.h);
-                        (x >= 0. && x < w && y >= 0. && y < h).then(|| (2. * x / w - 1., 2. * y / h - 1.))
+                        if x >= 0. && x < w && y >= 0. && y < h {
+                            Some((2. * x / w - 1., 2. * y / h - 1.))
+                        } else {
+                            None
+                        }
                     })
                     .unwrap_or_default();
             }

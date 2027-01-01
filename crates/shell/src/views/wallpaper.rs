@@ -950,7 +950,7 @@ mod tests {
             theme.apply(&mut st.cfg);
             st.colour(theme.spec().dark, theme.spec().accent_swatch);
             let before = frame(&st);
-            assert!(before.chunks_exact(4).all(|pixel| pixel[3] == 255), "{theme:?}");
+            assert!(before.as_chunks::<4>().0.iter().all(|pixel| pixel[3] == 255), "{theme:?}");
             st.wall_rt.clock += 0.4;
             assert!(before != frame(&st), "{theme:?}");
         }
