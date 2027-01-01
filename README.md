@@ -12,6 +12,7 @@
 
 <a href="https://github.com/theshubzworld/Mizu/releases/latest"><img src="https://img.shields.io/badge/%E2%AC%87%20Download-Windows%2011-0ea5e9?style=for-the-badge" alt="Download for Windows 11"></a>&nbsp;
 <a href="https://theshubzworld.github.io/Mizu/"><img src="https://img.shields.io/badge/%F0%9F%8C%90%20Website-theshubzworld.github.io%2FMizu-181920?style=for-the-badge" alt="Mizu Website"></a>&nbsp;
+<a href="https://discord.gg/pazYhfvaf"><img src="https://img.shields.io/badge/Discord-Join%20Mizu-826BF4?style=for-the-badge&logo=discord&logoColor=white" alt="Join Mizu on Discord"></a>&nbsp;
 <a href="https://buymeacoffee.com/shubzworld"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20Me%20a%20Coffee-Support%20Mizu-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=181920" alt="Buy Me a Coffee"></a>
 
 <br>
@@ -206,10 +207,12 @@ makensis /DVERSION=1.0.8 installer\mizu.nsi
 
 ## 📄 Licence & Attribution
 
-Mizu is free software licensed under the **[GNU General Public License v3.0](LICENSE)**.  
+Mizu is free software licensed under the **[GNU General Public License v3.0](LICENSE)** (including Mizu's built-in themes, Smart Living Wallpapers, Desktop Shelf, and Desktop Companion implementations).  
 `motion`, `shapes`, and `compose` remain dual-licensed under MIT / Apache-2.0.
 
 **Based on [Smooth](https://github.com/fursonek/smooth)** by Smooth contributors.  
 Weather data by [Open-Meteo](https://open-meteo.com) (CC BY 4.0).
+
+**Brand & Artwork:** The **Mizu** name, liquid-glass `M` icon, and eclipse banner are owned by **[Shubz World](https://github.com/theshubzworld)** and are not licensed under GPL-3.0. Forks are welcome to reuse and modify the code under GPL-3.0, provided they rebrand with their own name and logo.
 
 Mizu is an independent project by **[Shubz World](https://github.com/theshubzworld)**, not affiliated with or endorsed by Microsoft. Windows is a trademark of Microsoft.

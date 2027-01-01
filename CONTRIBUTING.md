@@ -1,7 +1,7 @@
-# Changing Smooth
+# Changing Mizu
 
 Start with [docs/DESIGN.md](docs/DESIGN.md); it is short and says which rules must hold.
-Questions about the code are welcome in `#development` on [Discord](https://discord.gg/ypYdthMUR6); bugs and changes belong here on GitHub.
+Questions about the code are welcome in `#rust-and-ui` (and language help in `#translations`) on [Discord](https://discord.gg/pazYhfvaf); bugs and changes belong here on GitHub.
 
 ## Building
 
@@ -9,10 +9,10 @@ Questions about the code are welcome in `#development` on [Discord](https://disc
 
 ```
 cargo build -p smooth-shell --profile fast     builds in seconds, runs like the release
-target\fast\smooth.exe --try                   beside your taskbar, no keys taken
+target\fast\mizu.exe --try                     beside your taskbar, no keys taken
 ```
 
-Please use `--try` while working. If you do hide the taskbar and something goes wrong, `smooth --restore` brings it back.
+Please use `--try` while working. If you do hide the taskbar and something goes wrong, `mizu --restore` brings it back.
 
 ## Before you send a change
 
@@ -68,14 +68,16 @@ The command names the texts that were cut.
 2. Set the same version in `Cargo.toml`, and run `cargo check` so that `Cargo.lock` follows.
 3. Commit, then `git tag vx.y.z` and `git push origin main vx.y.z`.
 
-[The workflow](.github/workflows/release.yml) compares the three, tests, builds, publishes and tells the Discord server. Every copy of Smooth offers the new version within six hours,
+[The workflow](.github/workflows/release.yml) compares the three, tests, builds, publishes and tells the Discord server. Every copy of Mizu offers the new version within six hours,
 so try the build before the tag. To take a release back, delete it on GitHub and publish a higher number: nobody goes back to a lower one.
 
 ## Reporting a problem
 
-Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Smooth ended by itself,
-add `%LOCALAPPDATA%\Smooth\crash.txt`.
+Say which build of Windows you have (`winver`), how many screens and at what scaling, and whether it also happens with `--try`. If Mizu ended by itself,
+add `%LOCALAPPDATA%\Mizu\crash.txt`.
 
 ## Licence
 
-Contributions to `motion`, `shapes` and `compose` are under MIT or Apache-2.0, at the choice of whoever uses them; everything else is under GPL-3.0.
+Contributions to `motion`, `shapes` and `compose` are under MIT or Apache-2.0, at the choice of whoever uses them; everything else (including built-in themes, wallpapers, and Companion implementations) is under GPL-3.0-only.
+
+The **Mizu** name, liquid-glass `M` icon, and eclipse banner belong to Shubz World and are not licensed under GPL-3.0; forks must rebrand.

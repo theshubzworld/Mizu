@@ -6,8 +6,8 @@ import re
 import sys
 import urllib.request
 
-REPO = "https://github.com/fursonek/smooth"
-PICTURE = "https://raw.githubusercontent.com/fursonek/smooth/main/docs/images/dark.jpg"
+REPO = "https://github.com/theshubzworld/Mizu"
+PICTURE = "https://raw.githubusercontent.com/theshubzworld/Mizu/main/brand/og-banner.png"
 SIGNS = {"In short": "⭐", "New": "✨", "Better": "💫", "Fixed": "🔧"}
 # More than this many points of one kind are a wall of text; the rest is behind a button.
 MOST = 8
@@ -40,8 +40,8 @@ def message(tag, notes):
     text = lambda t: {"type": 10, "content": t}
     line = {"type": 14, "divider": True, "spacing": 1}
     parts = [
-        {"type": 12, "items": [{"media": {"url": PICTURE}, "description": "The bar, the home panel, quick settings and Start"}]},
-        text(f"# 🎉 Smooth {version}\nAlready using it? The pill offers the new version by itself."),
+        {"type": 12, "items": [{"media": {"url": PICTURE}, "description": "Mizu — Desktop Experience (Fluid · Modern · Personal)"}]},
+        text(f"# 🎉 Mizu {version}\nAlready using it? Mizu offers the new version automatically."),
     ]
     room = 3300
     all = sections(notes)
@@ -66,7 +66,7 @@ def message(tag, notes):
     return {
         "flags": 1 << 15,
         "allowed_mentions": {"parse": []},
-        "components": [{"type": 17, "accent_color": 0x8C7BFF, "components": parts}],
+        "components": [{"type": 17, "accent_color": 0x826BF4, "components": parts}],
     }
 
 
