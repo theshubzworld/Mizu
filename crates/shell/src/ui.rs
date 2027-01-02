@@ -512,8 +512,12 @@ impl<'a, 'p> Ui<'a, 'p> {
         self.out.controls.push(Control { index, bounds, fill: active.r, color: self.c.accent, face: Face::Gallery { radius, line } });
     }
     pub fn segments(&mut self, r: Rect, items: &[(String, bool, Act)]) {
+        self.segments_styled(r, items, false);
+    }
+
+    pub fn segments_styled(&mut self, r: Rect, items: &[(String, bool, Act)], accented: bool) {
         self.plate(r, 12.0, self.c.well);
-        let (back, ink) = if self.c.edge.is_some() { (self.c.accent, self.c.on_accent) } else { (self.c.raised, self.c.text) };
+        let (back, ink) = if accented || self.c.edge.is_some() { (self.c.accent, self.c.on_accent) } else { (self.c.raised, self.c.text) };
         // Equal parts, unless one of the texts needs more. Then the others give of what they have to spare.
         let mut left = r.inset(3.0, 3.0);
         let need: Vec<f32> = items.iter().map(|i| self.p.measure(&i.0, 12.5, 600) + 10.0).collect();

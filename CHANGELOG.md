@@ -2,6 +2,15 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.12
+
+### Power panel
+
+- Set separate plugged-in and battery modes on supported laptops. The active source is marked, and Mizu checks each change with Windows before moving the selection. Rejected changes show an error.
+- See the battery charge rate when Windows provides a positive reading. Zero-rate connections say **Plugged in**. The battery icon and status also distinguish full charge, unavailable source information and battery saver.
+- On systems with one power plan, **Currently active** shows the effective mode reported by Windows. The plan selector appears only when multiple plans are available. Use **Manage power plans** to open Windows Power Options.
+- The Power panel refreshes while open, uses the system motion preferences and scrolls on small displays.
+
 ## 1.0.11
 
 ### Companion 2.0

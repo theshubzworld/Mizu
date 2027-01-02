@@ -415,7 +415,7 @@ mod tests {
     use std::time::Duration;
 
     fn sample(percent: u8, plugged: bool) -> Battery {
-        Battery { percent, plugged, source_known: true, charging: plugged && percent < 100, saver: false, minutes: None }
+        Battery { percent, plugged, source_known: true, charge_mw: None, charging: plugged && percent < 100, saver: false, minutes: None }
     }
 
     fn power_state(b: Battery, now: Instant) -> State {

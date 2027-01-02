@@ -17,7 +17,7 @@ use smooth_core::stash::StashKind;
 use smooth_core::store::{OwnEvent, Todo};
 use smooth_core::toast::Click;
 use smooth_core::{feeds, quickadd, rect, Rect};
-use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, power, stats, taskbar, tray, util, vault, wallpaper, wins};
+use smooth_platform::{apps, audio, clipboard, desks, media, net, notify, stats, taskbar, tray, util, vault, wallpaper, wins};
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
 
@@ -626,14 +626,9 @@ impl App {
                 let _ = self.to.audio.send(audio::Cmd::SessionMute(exe, on));
                 self.dirty |= topic::SOUND;
             }
-            Act::Mode(m) => {
-                self.st.mode = Some(m);
-                let _ = self.to.power.send(power::Pick::Mode(m));
-                self.dirty |= topic::POWER;
-            }
-            Act::Plan(id) => {
-                self.st.plans.iter_mut().for_each(|p| p.active = p.id == id);
-                let _ = self.to.power.send(power::Pick::Plan(id));
+            Act::PowerPick(pick) => {
+                // Selection follows the worker's confirmed state, never just a click.
+                self.st.power_failed = self.to.power.send(pick).is_err();
                 self.dirty |= topic::POWER;
             }
 

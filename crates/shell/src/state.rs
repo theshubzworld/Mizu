@@ -443,8 +443,7 @@ pub enum Act {
     Quiet(bool),
     /// Type with this layout.
     Keyboard(isize),
-    Mode(os::power::Mode),
-    Plan(u128),
+    PowerPick(os::power::Pick),
     Tray(usize),
     TrayMenu(usize),
     #[allow(dead_code)]
@@ -780,7 +779,9 @@ pub struct State {
     pub saver: u8,
     pub can_hibernate: bool,
     pub screens: Vec<os::power::Screen>,
-    pub mode: Option<os::power::Mode>,
+    pub power_modes: Option<os::power::Modes>,
+    pub effective_mode: Option<os::power::Mode>,
+    pub power_failed: bool,
     /// Whether Windows and the apps are dark.
     pub all_dark: bool,
     /// Whether night light is on, if we can tell.
@@ -1027,7 +1028,9 @@ impl State {
             saver: 0,
             can_hibernate: false,
             screens: vec![],
-            mode: None,
+            power_modes: None,
+            effective_mode: None,
+            power_failed: false,
             all_dark: false,
             night: None,
             plans: vec![],

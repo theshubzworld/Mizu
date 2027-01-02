@@ -124,7 +124,7 @@ struct Body {
 }
 
 fn has_controls(w: &What) -> bool {
-    matches!(w, What::Settings(_) | What::Widget(smooth_core::config::Island::Wallpaper))
+    matches!(w, What::Settings(_) | What::Quick(crate::state::Quick::Power) | What::Widget(smooth_core::config::Island::Wallpaper))
 }
 
 /// What shows where the pointer is: a light, or a frame in a contrast theme.

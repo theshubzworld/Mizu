@@ -707,7 +707,7 @@ mod tests {
         let mut row = |percent: u8| {
             let v = percent as f32 / 100.0;
             st.stats = Stats { cpu: v, mem_used: percent as u64, mem_total: 100, disks: vec![Disk { busy: v, ..Default::default() }], ..Default::default() };
-            st.battery = Some(Battery { percent, charging: false, plugged: true, source_known: true, saver: false, minutes: None });
+            st.battery = Some(Battery { percent, charging: false, plugged: true, source_known: true, charge_mw: None, saver: false, minutes: None });
             islands(&st, &sh, &mut ctx, None)
         };
         let before = row(99);

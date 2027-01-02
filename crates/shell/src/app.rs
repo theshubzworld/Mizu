@@ -453,7 +453,7 @@ fn written(path: &Path) -> Option<SystemTime> {
 }
 
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
-    before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
+    before.map(|b| (b.source_known, b.plugged, b.saver)) != after.map(|b| (b.source_known, b.plugged, b.saver))
 }
 /// What a song is remembered by.
 fn song_key(t: &media::Track) -> String {
@@ -1015,7 +1015,9 @@ impl App {
                         self.later(Tick::Github, 0);
                     }
                 }
-                self.power();
+                if self.power() {
+                    self.refresh_power();
+                }
                 if self.st.cfg.companion.enabled {
                     views::companion::activity_sample(&mut self.st, self.visible, util::now(), util::idle_seconds());
                 }
@@ -1205,6 +1207,14 @@ impl App {
             }
             Tick::Rescan => {
                 let cmd = match self.panel() {
+                    // Windows may change the inactive source's preference without
+                    // broadcasting a scheme change. Only rescan while Power is open.
+                    Some(What::Quick(Quick::Power)) => {
+                        self.power();
+                        let _ = self.to.power.send(power::Pick::Refresh);
+                        self.after(Tick::Rescan, 5000);
+                        return;
+                    }
                     Some(What::Quick(Quick::Wifi)) => net::Cmd::Scan,
                     Some(What::Quick(Quick::Bluetooth)) => net::Cmd::Devices,
                     _ => return,
@@ -1851,9 +1861,10 @@ impl App {
                     self.dirty |= topic::SOUND;
                 }
             }
-            Msg::Schemes((mode, plans)) => {
-                if (st.mode, &st.plans) != (mode, &plans) {
-                    (st.mode, st.plans) = (mode, plans);
+            Msg::Schemes(report) => {
+                let failed = report.applied.map_or(st.power_failed, |ok| !ok);
+                if (st.power_modes, st.effective_mode, &st.plans, st.power_failed) != (report.modes, report.effective, &report.plans, failed) {
+                    (st.power_modes, st.effective_mode, st.plans, st.power_failed) = (report.modes, report.effective, report.plans, failed);
                     self.dirty |= topic::POWER;
                 }
             }
@@ -3148,6 +3159,11 @@ impl App {
                 let _ = self.to.power.send(power::Pick::Refresh);
                 let _ = self.to.light.send(power::Cmd::Refresh);
                 match q {
+                    Quick::Power => {
+                        self.power();
+                        self.st.power_failed = false;
+                        self.after(Tick::Rescan, 5000);
+                    }
                     Quick::Wifi | Quick::Bluetooth => {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);
@@ -4492,7 +4508,7 @@ mod tests {
         assert_eq!(active_levels(false, true, live), None);
     }
     fn bat(percent: u8, charging: bool, plugged: bool, saver: bool, minutes: Option<u32>) -> power::Battery {
-        power::Battery { percent, charging, plugged, source_known: true, saver, minutes }
+        power::Battery { percent, charging, charge_mw: None, plugged, source_known: true, saver, minutes }
     }
 
     #[test]

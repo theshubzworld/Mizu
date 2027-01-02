@@ -224,7 +224,7 @@ mod tests {
 
     #[test]
     fn correct_wording_for_held_charge_and_silent_modes() {
-        let mut b = Battery { percent: 80, plugged: true, source_known: true, charging: false, saver: false, minutes: None };
+        let mut b = Battery { percent: 80, plugged: true, source_known: true, charge_mw: None, charging: false, saver: false, minutes: None };
         assert_eq!(caption(Reaction::Connected, b, SpeechBubbles::Essential), Some(tr("Plugged in")));
         b.charging = true;
         assert_eq!(caption(Reaction::Connected, b, SpeechBubbles::Essential), Some(tr("Charging")));

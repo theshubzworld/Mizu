@@ -1,6 +1,6 @@
 # Mizu roadmap
 
-Updated 2 January 2027 · Planning after 1.0.11
+Updated 2 January 2027 · Planning after 1.0.12
 
 Mizu should save people time, keep the desktop predictable and bring a little personality to everyday tasks. Preserve its visual style and lightweight native Rust architecture. Prefer existing controls and event-driven behavior that stays idle when unused.
 

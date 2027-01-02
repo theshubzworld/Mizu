@@ -17,6 +17,8 @@ use windows::Win32::System::IO::DeviceIoControl;
 pub struct Battery {
     pub percent: u8,
     pub charging: bool,
+    /// Positive battery-side charge rate, when the driver provides it.
+    pub charge_mw: Option<u32>,
     pub plugged: bool,
     pub source_known: bool,
     pub saver: bool,
@@ -25,14 +27,29 @@ pub struct Battery {
 pub fn battery() -> Option<Battery> {
     let mut s = SYSTEM_POWER_STATUS::default();
     unsafe { GetSystemPowerStatus(&mut s).ok()? };
+    let rate = if s.ACLineStatus == 1 && s.BatteryFlag & 8 != 0 && s.BatteryLifePercent < 100 {
+        let mut info = SYSTEM_BATTERY_STATE::default();
+        let ok = unsafe { CallNtPowerInformation(SystemBatteryState, None, 0, Some(std::ptr::addr_of_mut!(info).cast()), size_of::<SYSTEM_BATTERY_STATE>() as u32) };
+        (ok.is_ok() && info.BatteryPresent && info.AcOnLine).then_some(if info.Charging && !info.Discharging { info.Rate as i32 } else { 0 })
+    } else {
+        None
+    };
+    battery_reading(s, rate)
+}
+
+fn battery_reading(s: SYSTEM_POWER_STATUS, rate: Option<i32>) -> Option<Battery> {
+    // A zero rate can also mean a discharge-only sensor. Use neutral "Plugged in"
+    // in that case, without inferring a vendor charge limit.
+    let charging = s.ACLineStatus == 1 && s.BatteryFlag & 8 != 0 && s.BatteryLifePercent < 100 && rate.is_none_or(|mw| mw > 0);
     // 128: no battery; 255: unknown.
     (s.BatteryFlag & 128 == 0 && s.BatteryFlag != 255 && s.BatteryLifePercent <= 100).then_some(Battery {
         percent: s.BatteryLifePercent,
-        charging: s.BatteryFlag & 8 != 0,
+        charging,
+        charge_mw: rate.filter(|_| charging).map(|mw| mw as u32),
         plugged: s.ACLineStatus == 1,
         source_known: matches!(s.ACLineStatus, 0 | 1),
         saver: s.SystemStatusFlag == 1,
-        minutes: (s.BatteryLifeTime != u32::MAX).then_some(s.BatteryLifeTime / 60),
+        minutes: (s.ACLineStatus == 0 && s.BatteryLifeTime != u32::MAX).then_some(s.BatteryLifeTime.div_ceil(60).max(1)),
     })
 }
 
@@ -53,36 +70,97 @@ fn powrprof(name: PCSTR) -> Option<unsafe extern "system" fn() -> isize> {
 }
 type Read = unsafe extern "system" fn(*mut GUID) -> u32;
 type Write = unsafe extern "system" fn(*const GUID) -> u32;
-/// What reads and writes the mode, belonging together. Newer versions of Windows remember one for the mains and one for
-/// the battery, and what is in effect may be another: reading that would undo every choice in the interface.
-fn modes() -> Option<(Read, Write)> {
-    let own = match ac_plugged().unwrap_or(true) {
-        true => (s!("PowerGetUserConfiguredACPowerMode"), s!("PowerSetUserConfiguredACPowerMode")),
-        false => (s!("PowerGetUserConfiguredDCPowerMode"), s!("PowerSetUserConfiguredDCPowerMode")),
-    };
-    let set = s!("PowerSetActiveOverlayScheme");
-    [own, (s!("PowerGetActualOverlayScheme"), set), (s!("PowerGetEffectiveOverlayScheme"), set)].into_iter().find_map(|(get, set)| unsafe {
+/// Bind a control to the source it represents even if the charger changes mid-click.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Source {
+    Plugged,
+    Battery,
+    Current,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Modes {
+    Separate { plugged: Mode, battery: Mode },
+    Single(Mode),
+}
+impl Modes {
+    pub fn get(self, source: Source) -> Option<Mode> {
+        match (self, source) {
+            (Self::Separate { plugged, .. }, Source::Plugged) => Some(plugged),
+            (Self::Separate { battery, .. }, Source::Battery) => Some(battery),
+            (Self::Single(m), Source::Current) => Some(m),
+            _ => None,
+        }
+    }
+    pub fn active(self, ac: Option<bool>) -> Option<Mode> {
+        match self {
+            Self::Single(m) => Some(m),
+            Self::Separate { plugged, battery } => Some(if ac? { plugged } else { battery }),
+        }
+    }
+}
+
+fn functions(source: Source) -> Option<(Read, Write)> {
+    let pair = |(get, set)| unsafe {
         Some((std::mem::transmute::<unsafe extern "system" fn() -> isize, Read>(powrprof(get)?), std::mem::transmute::<unsafe extern "system" fn() -> isize, Write>(powrprof(set)?)))
-    })
+    };
+    match source {
+        Source::Plugged => pair((s!("PowerGetUserConfiguredACPowerMode"), s!("PowerSetUserConfiguredACPowerMode"))),
+        Source::Battery => pair((s!("PowerGetUserConfiguredDCPowerMode"), s!("PowerSetUserConfiguredDCPowerMode"))),
+        Source::Current => {
+            let set = s!("PowerSetActiveOverlayScheme");
+            [s!("PowerGetActualOverlayScheme"), s!("PowerGetEffectiveOverlayScheme")].into_iter().find_map(|get| pair((get, set)))
+        }
+    }
 }
-/// The slider in Windows' power settings. `None` when the current plan has no modes.
-pub fn mode() -> Option<Mode> {
+
+fn read_mode(source: Source) -> Option<Mode> {
+    read_overlay(functions(source)?.0)
+}
+
+// The effective overlay can differ from the stored AC/DC preferences.
+// Keep this read-only and independent of the plan's friendly name.
+fn effective_mode() -> Option<Mode> {
+    let get = powrprof(s!("PowerGetEffectiveOverlayScheme"))?;
+    read_overlay(unsafe { std::mem::transmute::<unsafe extern "system" fn() -> isize, Read>(get) })
+}
+
+fn read_overlay(read: Read) -> Option<Mode> {
     let mut g = GUID::zeroed();
-    (active_plan().is_none_or(|p| has_modes(&p)) && unsafe { modes()?.0(&mut g) } == 0).then_some(match g {
-        EFFICIENCY => Mode::Efficiency,
-        BEST | BETTER => Mode::Performance,
-        _ => Mode::Balanced,
-    })
+    if unsafe { read(&mut g) } != 0 {
+        return None;
+    }
+    match g {
+        EFFICIENCY => Some(Mode::Efficiency),
+        BEST | BETTER => Some(Mode::Performance),
+        g if g == GUID::zeroed() => Some(Mode::Balanced),
+        _ => None,
+    }
 }
-fn set_mode(m: Mode) {
+
+fn modes() -> Option<Modes> {
+    if !has_modes(&active_plan()?) {
+        return None;
+    }
+    let mut s = SYSTEM_POWER_STATUS::default();
+    if unsafe { GetSystemPowerStatus(&mut s) }.is_ok() && s.BatteryFlag & 128 == 0 {
+        if let (Some(plugged), Some(battery)) = (read_mode(Source::Plugged), read_mode(Source::Battery)) {
+            return Some(Modes::Separate { plugged, battery });
+        }
+    }
+    read_mode(Source::Current).map(Modes::Single)
+}
+
+pub fn mode() -> Option<Mode> {
+    modes()?.active(ac_plugged())
+}
+fn set_mode(source: Source, m: Mode) -> bool {
     let g = match m {
         Mode::Efficiency => EFFICIENCY,
         Mode::Balanced => GUID::zeroed(),
         Mode::Performance => BEST,
     };
-    if let Some((_, write)) = modes() {
-        unsafe { write(&g) };
-    }
+    functions(source).is_some_and(|(_, write)| unsafe { write(&g) == 0 })
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -126,36 +204,63 @@ pub fn plans() -> Vec<Plan> {
         out
     }
 }
-fn set_plan(id: u128) {
-    let _ = unsafe { PowerSetActiveScheme(None, Some(&GUID::from_u128(id))) };
-}
-
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Pick {
     Refresh,
-    Mode(Mode),
+    Mode(Source, Mode),
     Plan(u128),
 }
-/// Sets and tells the mode and the plans away from the interface: Windows takes a third of a second to say which mode is on.
-pub fn schemes(post: Post<(Option<Mode>, Vec<Plan>)>) -> Sender<Pick> {
+
+#[derive(Debug)]
+pub struct Schemes {
+    pub modes: Option<Modes>,
+    pub effective: Option<Mode>,
+    pub plans: Vec<Plan>,
+    /// Refreshes never dismiss a failure. The next confirmed choice does.
+    pub applied: Option<bool>,
+}
+
+impl Schemes {
+    fn confirmed(&self, pick: Pick) -> bool {
+        match pick {
+            Pick::Refresh => true,
+            Pick::Mode(source, m) => self.modes.and_then(|ms| ms.get(source)) == Some(m),
+            Pick::Plan(id) => self.plans.iter().any(|p| p.id == id && p.active),
+        }
+    }
+}
+
+/// Run Windows calls off the UI thread. Always report the read-back, including
+/// after a rejected write. A queued refresh must not swallow a write result.
+pub fn schemes(post: Post<Schemes>) -> Sender<Pick> {
     let (tx, rx) = channel::<Pick>();
     crate::util::thread("schemes", move || {
-        let mut next = rx.recv().ok();
-        while let Some(first) = next {
-            for p in std::iter::once(first).chain(rx.try_iter()) {
-                match p {
-                    Pick::Refresh => {}
-                    Pick::Mode(m) => set_mode(m),
-                    Pick::Plan(id) => set_plan(id),
+        while let Ok(first) = rx.recv() {
+            let mut requested = Vec::new();
+            for pick in std::iter::once(first).chain(rx.try_iter()) {
+                if pick == Pick::Refresh {
+                    continue;
                 }
+                // Coalesce rapid clicks on the same selector before calling Windows.
+                requested.retain(|old| !matches!((*old, pick), (Pick::Plan(_), Pick::Plan(_)))
+                    && !matches!((*old, pick), (Pick::Mode(a, _), Pick::Mode(b, _)) if a == b));
+                requested.push(pick);
             }
-            let now = (mode(), plans());
-            // What was picked meanwhile makes this answer an old one.
-            next = rx.try_recv().ok();
-            if next.is_none() {
-                post(now);
-                next = rx.recv().ok();
+            let mut ok = true;
+            for &pick in &requested {
+                ok &= match pick {
+                    Pick::Refresh => true,
+                    Pick::Mode(source, m) => set_mode(source, m),
+                    Pick::Plan(id) => unsafe { PowerSetActiveScheme(None, Some(&GUID::from_u128(id))).is_ok() },
+                };
             }
+            let modes = modes();
+            let effective = modes.and_then(|_| effective_mode());
+            let mut now = Schemes { modes, effective, plans: plans(), applied: None };
+            if !requested.is_empty() {
+                now.applied = Some(ok && requested.iter().all(|&p| now.confirmed(p)));
+            }
+            post(now);
         }
     });
     tx
@@ -476,8 +581,48 @@ mod tests {
         assert_eq!((panel_level([3, 200, 120], Some(true)), panel_level([3, 200, 120], Some(false)), panel_level([3, 200, 120], None)), (1.0, 1.0, 1.0));
     }
     #[test]
+    fn charge_rate_requires_consistent_power_readings() {
+        let mut s = SYSTEM_POWER_STATUS { ACLineStatus: 1, BatteryFlag: 9, BatteryLifePercent: 80, BatteryLifeTime: 123, ..Default::default() };
+        let plugged = battery_reading(s, Some(0)).unwrap();
+        assert!(plugged.plugged && !plugged.charging && plugged.charge_mw.is_none() && plugged.minutes.is_none());
+        assert_eq!(battery_reading(s, Some(-12000)), Some(plugged));
+        assert!(battery_reading(s, None).unwrap().charging);
+        let charging = battery_reading(s, Some(18300)).unwrap();
+        assert!(charging.charging && charging.charge_mw == Some(18300));
+        s.BatteryLifePercent = 100;
+        assert!(!battery_reading(s, Some(18300)).unwrap().charging);
+        s.BatteryLifePercent = 80;
+        s.ACLineStatus = 255;
+        let unknown = battery_reading(s, Some(18300)).unwrap();
+        assert!(!unknown.source_known && !unknown.charging && unknown.minutes.is_none());
+        s.ACLineStatus = 0;
+        assert_eq!(battery_reading(s, None).unwrap().minutes, Some(3));
+        s.BatteryFlag = 128;
+        assert!(battery_reading(s, None).is_none());
+    }
+
+    #[test]
+    fn ac_and_dc_choices_are_verified_against_the_requested_source() {
+        let ms = Modes::Separate { plugged: Mode::Performance, battery: Mode::Efficiency };
+        assert_eq!(ms.active(None), None);
+        assert_eq!(ms.active(Some(false)), Some(Mode::Efficiency));
+        assert_eq!(ms.active(Some(true)), Some(Mode::Performance));
+        let mut read = Schemes { modes: Some(ms), effective: Some(Mode::Efficiency), plans: vec![Plan { name: "OEM".into(), id: 3, active: true }], applied: None };
+        assert!(read.confirmed(Pick::Mode(Source::Battery, Mode::Efficiency)));
+        assert!(!read.confirmed(Pick::Mode(Source::Plugged, Mode::Efficiency)));
+        assert!(!read.confirmed(Pick::Plan(2)));
+        assert!(read.confirmed(Pick::Plan(3)));
+        read.modes = Some(Modes::Single(Mode::Balanced));
+        assert!(read.confirmed(Pick::Mode(Source::Current, Mode::Balanced)));
+        assert!(!read.confirmed(Pick::Mode(Source::Battery, Mode::Balanced)));
+        read.modes = None;
+        assert!(!read.confirmed(Pick::Mode(Source::Current, Mode::Balanced)));
+    }
+
+    #[test]
     fn there_is_a_way_to_read_the_mode() {
-        let (read, _) = modes().unwrap();
+        let source = if ac_plugged().unwrap_or(true) { Source::Plugged } else { Source::Battery };
+        let (read, _) = functions(source).or_else(|| functions(Source::Current)).unwrap();
         assert_eq!(unsafe { read(&mut GUID::zeroed()) }, 0);
     }
     #[test]

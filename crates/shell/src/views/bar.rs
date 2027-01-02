@@ -419,7 +419,7 @@ pub fn loud(v: f32) -> char {
 }
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
-    if b.plugged {
+    if b.source_known && b.plugged && b.charging && b.percent < 100 {
         g::CHARGING[i.min(10)]
     } else if b.saver {
         g::SAVER[i.min(10)]
@@ -430,7 +430,7 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
 
 /// What stands out about a battery. `rest` is for one that is simply there.
 pub fn battery_color(b: &smooth_platform::power::Battery, c: &Palette, rest: Color) -> Color {
-    if b.percent <= 10 && !b.plugged {
+    if b.source_known && b.percent <= 10 && !b.plugged {
         c.bad
     } else if b.saver {
         c.warn
@@ -1884,7 +1884,7 @@ mod tests {
         let ctx = Ctx { apps: 4, monitor: 0, w: 1920.0, h: 1080.0 };
         let mut st = State::new(Default::default(), plain());
         st.cfg.status.seconds = true;
-        st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, source_known: true, saver: false, minutes: None });
+        st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, source_known: true, charge_mw: None, saver: false, minutes: None });
         st.track = Some(crate::state::tests::track("player", true));
         for edge in [Edge::Left, Edge::Right] {
             st.cfg.bar.edge = edge;
@@ -1927,7 +1927,7 @@ mod tests {
         st.sound.volume = 0.4;
         let says = |st: &State| status(st).join(" · ");
         assert_eq!(says(&st), "Not connected · Volume 40%");
-        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, saver: false, minutes: Some(125) });
+        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, charge_mw: None, saver: false, minutes: Some(125) });
         assert_eq!(says(&st), "Not connected · Volume 40% · 78%, 2h 5m left");
         (st.battery, st.sound.muted) = (None, true);
         assert_eq!(says(&st), "Not connected · Muted");
@@ -1955,12 +1955,13 @@ mod tests {
         use super::*;
         let c = State::new(Default::default(), plain()).pal;
         let look = |percent, charging, plugged, saver| {
-            let b = smooth_platform::power::Battery { percent, charging, plugged, source_known: true, saver, minutes: None };
+            let b = smooth_platform::power::Battery { percent, charging, plugged, source_known: true, charge_mw: None, saver, minutes: None };
             (battery_glyph(&b), battery_color(&b, &c, c.text))
         };
         assert_eq!(look(48, false, false, false), (g::BATTERY[5], c.text));
         assert_eq!(look(62, true, true, false), (g::CHARGING[6], c.good));
-        assert_eq!(look(100, false, true, false), (g::CHARGING[10], c.text), "full and plugged in all day is no news");
+        assert_eq!(look(100, false, true, false), (g::BATTERY[10], c.text), "full and plugged in all day is no news");
+        assert_eq!(look(80, false, true, false), (g::BATTERY[8], c.text));
         assert_eq!(look(18, false, false, true), (g::SAVER[2], c.warn));
         assert_eq!(look(8, false, false, true), (g::SAVER[1], c.bad), "nearly empty counts for more");
     }

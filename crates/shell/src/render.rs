@@ -469,7 +469,34 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.tab = Tab::Lyrics;
             What::Home
         }
-        "power" => What::Quick(Quick::Power),
+        "power" | "power-held" | "power-charging" | "power-trickle" | "power-full" | "power-saver" | "power-unknown" | "power-empty" | "power-failed" | "power-desktop" | "power-battery" | "power-override" | "power-unavailable" => {
+            use os::power::{Mode, Modes};
+            if name != "power-desktop" {
+                st.power_modes = Some(Modes::Separate { plugged: Mode::Performance, battery: Mode::Efficiency });
+                let b = st.battery.as_mut()?;
+                if matches!(name, "power-held" | "power-charging" | "power-trickle" | "power-full") {
+                    st.plans.truncate(1);
+                    b.plugged = true;
+                    b.percent = if name == "power-full" { 100 } else { 80 };
+                    b.charging = matches!(name, "power-charging" | "power-trickle");
+                    b.charge_mw = b.charging.then_some(if name == "power-trickle" { 559 } else { 18400 });
+                    b.minutes = None;
+                }
+                if name == "power-unknown" { b.source_known = false; }
+                if name == "power-saver" { b.saver = true; b.percent = 15; b.minutes = Some(50); }
+                if name == "power-empty" { st.plans.clear(); st.power_modes = None; }
+                if matches!(name, "power-battery" | "power-override" | "power-unavailable") { st.plans.truncate(1); }
+                st.effective_mode = match name {
+                    "power-unavailable" => None,
+                    "power-override" => Some(Mode::Balanced),
+                    _ => st.power_modes.and_then(|ms| ms.active(b.source_known.then_some(b.plugged))),
+                };
+                st.power_failed = name == "power-failed";
+            } else {
+                st.battery = None;
+            }
+            What::Quick(Quick::Power)
+        }
         "weather" | "weather-day" => {
             st.forecast = if name == "weather" { 0 } else { 2 };
             What::Weather
@@ -1388,11 +1415,12 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.desks.all = ["", "Work", ""].iter().enumerate().map(|(n, name)| os::desks::Desk { id: n.to_string(), name: name.to_string() }).collect();
     st.desks.shown = 1;
     st.wifi_ask = Some("Library".into());
-    st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, saver: false, minutes: Some(312) });
+    st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, charge_mw: None, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.displays = [(1, "DELL U2723QE"), (2, "LG ULTRAGEAR (1)"), (3, "LG ULTRAGEAR (2)")].map(|(monitor, name)| Display { monitor, key: name.into(), name: name.into() }).to_vec();
     st.bars = vec![1, 2, 3];
-    st.mode = Some(os::power::Mode::Balanced);
+    st.power_modes = Some(os::power::Modes::Single(os::power::Mode::Balanced));
+    st.effective_mode = Some(os::power::Mode::Balanced);
     st.can_hibernate = true;
     st.night = Some(true);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];

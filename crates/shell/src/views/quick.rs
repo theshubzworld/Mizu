@@ -7,7 +7,7 @@ use smooth_core::i18n::{pair, tr};
 use smooth_core::{rect, Rect};
 use smooth_platform::drives::Drive;
 use smooth_platform::net::{Bluetooth, Wifi};
-use smooth_platform::power::Mode;
+use smooth_platform::power::{Mode, Modes, Pick, Source};
 use smooth_platform::vpn;
 use std::rc::Rc;
 
@@ -233,10 +233,7 @@ pub fn size(st: &State, ctx: Ctx, q: Quick) -> (f32, f32) {
         Quick::Vpn => (PAD * 2.0 + 48.0 + (st.net.vpns.len() as f32 * 48.0).max(150.0) + 46.0).min(440.0),
         Quick::Tray => (PAD * 2.0 + 48.0 + every_tray(st).len().max(1) as f32 * 46.0).min(500.0),
         Quick::Sound => (PAD * 2.0 + 48.0 + 28.0 + st.sound.devices.len() as f32 * 44.0 + 44.0 + session_height(st)).min(620.0),
-        Quick::Power => {
-            let above = if st.battery.is_some() { 76.0 } else { 0.0 } + if st.mode.is_some() { 28.0 + 40.0 + 12.0 } else { 0.0 };
-            PAD * 2.0 + 48.0 + above + 28.0 + (st.plans.len() as f32 * 42.0).min(260.0) + 44.0
-        }
+        Quick::Power => PAD * 2.0 + 48.0 + power_height(st).min(520.0) + 46.0,
     };
     (W, h.min(ctx.h - 24.0))
 }
@@ -384,8 +381,9 @@ fn wide_tile(ui: &mut Ui, r: Rect, t: Tile) {
             wide(ui, r, t, glyph, tr("Sound"), out.map_or(tr("No output"), |d| &d.name), !st.sound.muted && out.is_some(), Act::Mute, Some(open(Quick::Sound)));
         }
         Tile::Power => {
-            let plan = st.mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
-            let saver = st.battery.is_some_and(|b| b.saver) || st.mode == Some(Mode::Efficiency);
+            let mode = st.effective_mode.or_else(|| st.power_modes.and_then(|ms| ms.active(st.battery.filter(|b| b.source_known).map(|b| b.plugged))));
+            let plan = mode.map(mode_name).or(st.plans.iter().find(|p| p.active).map(|p| p.name.as_str())).unwrap_or("");
+            let saver = st.battery.is_some_and(|b| b.saver) || mode == Some(Mode::Efficiency);
             wide(ui, r, t, if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, open(Quick::Power), Some(open(Quick::Power)));
         }
         Tile::Vpn => {
@@ -564,7 +562,11 @@ fn drive(ui: &mut Ui, r: Rect, d: &Drive) {
 
 /// What the battery is doing, in words.
 pub fn battery(b: &smooth_platform::power::Battery) -> String {
-    if b.charging {
+    if !b.source_known {
+        tr("Not available").to_string()
+    } else if b.plugged && b.percent == 100 {
+        tr("Fully charged").to_string()
+    } else if b.plugged && b.charging {
         tr("Charging").to_string()
     } else if b.plugged {
         tr("Plugged in").to_string()
@@ -657,31 +659,131 @@ fn bluetooth(ui: &mut Ui, mut a: Rect) {
     }
 }
 
+fn power_height(st: &State) -> f32 {
+    let battery = if st.battery.is_some() { 84.0 } else { 0.0 };
+    let modes = match st.power_modes {
+        Some(Modes::Separate { .. }) => 2.0 * 82.0,
+        Some(Modes::Single(_)) => 82.0,
+        None => 0.0,
+    };
+    let failure = if st.power_failed { 36.0 } else { 0.0 };
+    let plans = if st.plans.len() == 1 { 60.0 } else { 34.0 + st.plans.len().max(1) as f32 * 42.0 };
+    battery + modes + failure + plans
+}
+
 fn power(ui: &mut Ui, mut a: Rect) {
-    let (st, c) = (ui.st, ui.c);
     head(ui, &mut a, tr("Power"), None);
+    ui.button(a.cut_bottom(36.0), Some(g::SETTINGS), tr("Power settings"), Kind::Normal, page(Tile::Power));
+    a.cut_bottom(10.0);
+    ui.out.body = Some((a, power_height(ui.st)));
+}
+
+fn charge_rate(mw: u32) -> String {
+    let watts = format!("{:.1}", mw as f64 / 1000.0);
+    if mw < 1000 {
+        format!("{mw} mW")
+    } else if smooth_core::i18n::decimal_comma() {
+        format!("{} W", watts.replace('.', ","))
+    } else {
+        format!("{watts} W")
+    }
+}
+
+fn power_body(ui: &mut Ui, mut a: Rect) {
+    let (st, c) = (ui.st, ui.c);
     if let Some(b) = &st.battery {
-        let mut r = a.cut_top(64.0);
+        let mut r = a.cut_top(72.0);
         a.cut_top(12.0);
         ui.card(r);
         r = r.inset(16.0, 0.0);
-        let ring = r.cut_left(44.0);
+        let ring = r.cut_left(48.0);
         let col = battery_color(b, &c, c.good);
-        ui.p.ring(ring.cx(), ring.cy(), 18.0, 4.5, b.percent as f32 / 100.0, col, c.track);
-        r.cut_left(12.0);
-        ui.text(&smooth_core::i18n::percent(b.percent), rect(r.x, r.cy() - 21.0, r.w, 22.0), 17.0, 600, c.text);
-        ui.text(&battery(b), rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
+        ui.p.ring(ring.cx(), ring.cy(), 21.0, 4.0, b.percent as f32 / 100.0, col, c.track);
+        let glyph = if b.saver { g::LEAF } else if b.charging { g::BOLT } else if b.plugged && b.percent == 100 { g::CHECK } else { battery_glyph(b) };
+        ui.p.icon(glyph, ring, 18.0, col);
+        r.cut_left(14.0);
+        let mut top = rect(r.x, r.cy() - 23.0, r.w, 26.0);
+        if b.saver || b.charge_mw.is_some() {
+            let label = b.charge_mw.filter(|_| !b.saver).map(charge_rate).unwrap_or_else(|| tr("Battery saver").into());
+            let width = (ui.p.measure(&label, 12.5, 600) + 22.0).min(top.w - 78.0);
+            let chip = top.cut_right(width).offset(0.0, 10.0);
+            ui.p.fill(chip, 13.0, col.alpha(0.14));
+            let ink = if c.edge.is_some() { c.text } else if c.dark { col } else { col.mix(c.text, 0.54) };
+            ui.center(&label, chip.inset(6.0, 0.0), 12.5, 600, ink);
+        }
+        ui.text(&smooth_core::i18n::percent(b.percent), top, 20.0, 600, c.text);
+        ui.text(&battery(b), rect(r.x, r.cy() + 4.0, top.w, 19.0), 13.0, 400, c.dim);
     }
-    if let Some(m) = st.mode {
-        ui.text(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
-        let items: Vec<_> = [Mode::Efficiency, Mode::Balanced, Mode::Performance].into_iter().map(|x| (mode_name(x).to_string(), x == m, Act::Mode(x))).collect();
-        ui.segments(a.cut_top(40.0), &items);
-        a.cut_top(12.0);
+
+    if let Some(ms) = st.power_modes {
+        let active = st.battery.filter(|b| b.source_known).map(|b| b.plugged);
+        for (source, glyph, label, current) in [
+            (Source::Plugged, g::BOLT, tr("Plugged in"), active == Some(true)),
+            (Source::Battery, g::BATTERY[7], tr("On battery"), active == Some(false)),
+            (Source::Current, g::SPEED, tr("Mode"), true),
+        ] {
+            let Some(m) = ms.get(source) else { continue };
+            let mut row = a.cut_top(30.0);
+            let icon = row.cut_left(24.0);
+            ui.p.icon(glyph, icon, 15.0, if current { c.accent } else { c.dim });
+            row.cut_left(4.0);
+            if current && source != Source::Current {
+                let active = tr("Active");
+                let w = ui.p.measure(active, 12.0, 600) + 20.0;
+                let badge = row.cut_right(w + 4.0).center(w, 21.0);
+                ui.p.fill(badge, 10.5, c.accent.alpha(0.14));
+                ui.center(active, badge, 12.0, 600, if c.edge.is_some() { c.text } else { c.accent.mix(c.text, 0.35) });
+            }
+            ui.text(label, row, 13.0, 600, if current { c.text } else { c.dim });
+            let items = [Mode::Efficiency, Mode::Balanced, Mode::Performance].map(|x| (mode_name(x).into(), x == m, Act::PowerPick(Pick::Mode(source, x))));
+            let first = ui.out.spots.len();
+            ui.segments_styled(a.cut_top(40.0), &items, true);
+            for spot in &mut ui.out.spots[first..] {
+                spot.label = pair(label, &spot.label);
+            }
+            a.cut_top(12.0);
+        }
     }
-    ui.text(tr("Plan"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
-    ui.button(a.cut_bottom(36.0), None, tr("Power settings"), Kind::Normal, Act::Url("ms-settings:powersleep".into()));
-    a.cut_bottom(8.0);
-    ui.out.body = Some((a, st.plans.len() as f32 * 42.0));
+    if st.power_failed {
+        let mut r = a.cut_top(36.0);
+        ui.p.icon(g::INFO, r.cut_left(25.0), 15.0, c.bad);
+        ui.text(tr("Change failed"), r, 13.0, 600, c.bad.mix(c.text, 0.35));
+    }
+    if st.plans.len() == 1 {
+        let card = a.cut_top(60.0).inset(0.0, 2.0);
+        ui.card(card);
+        let mut row = card.inset(12.0, 0.0);
+        let title = tr("Currently active");
+        let value = st.effective_mode.map(mode_name).unwrap_or_else(|| tr("Not available"));
+        let need = ui.p.measure(title, 12.0, 400).max(ui.p.measure(value, 14.0, 600));
+        manage_plans(ui, &mut row, need + 12.0);
+        ui.text(title, rect(row.x, row.cy() - 20.0, row.w, 18.0), 12.0, 400, c.dim);
+        ui.text(value, rect(row.x, row.cy() - 1.0, row.w, 21.0), 14.0, 600, c.text);
+        return;
+    }
+
+    let mut heading = a.cut_top(34.0);
+    manage_plans(ui, &mut heading, ui.p.measure(tr("Plan"), 13.0, 600) + 16.0);
+    ui.text(tr("Plan"), heading.inset(4.0, 0.0), 13.0, 600, c.dim);
+    if st.plans.is_empty() {
+        let r = a.cut_top(42.0).inset(0.0, 2.0);
+        ui.plate(r, 12.0, c.card);
+        ui.text(tr("Not available"), r.inset(14.0, 0.0), 13.0, 400, c.dim);
+    }
+    for p in &st.plans {
+        choice(ui, a.cut_top(42.0).inset(0.0, 2.0), &p.name, p.active, Act::PowerPick(Pick::Plan(p.id)));
+    }
+}
+
+fn manage_plans(ui: &mut Ui, row: &mut Rect, reserved: f32) {
+    let Some((_, _, act)) = crate::search::tool("Power options") else { return };
+    let label = tr("Manage power plans");
+    let w = ui.p.measure(label, 13.0, 600) + 38.0;
+    if w + reserved <= row.w {
+        ui.button(row.cut_right(w).center(w, 30.0), Some(g::SLIDERS), label, Kind::Quiet, act);
+    } else {
+        ui.icon_button(row.cut_right(32.0).center(32.0, 32.0), g::SLIDERS, label, act);
+    }
 }
 
 fn choice(ui: &mut Ui, r: Rect, label: &str, on: bool, act: Act) {
@@ -818,11 +920,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
             a.cut_top(4.0);
             sessions(ui, a);
         }
-        Quick::Power => {
-            for p in &st.plans {
-                choice(ui, a.cut_top(42.0).inset(0.0, 2.0), &p.name, p.active, Act::Plan(p.id));
-            }
-        }
+        Quick::Power => power_body(ui, a),
         Quick::Main if st.mixer => sessions(ui, a),
         Quick::Main => small_tiles(ui, a),
     }
@@ -917,6 +1015,64 @@ mod tests {
     use super::*;
 
     #[test]
+    fn power_labels_distinguish_unknown_held_full_and_charging() {
+        let mut b = smooth_platform::power::Battery { percent: 80, charging: false, plugged: true, source_known: true, charge_mw: None, saver: false, minutes: None };
+        assert_eq!(battery(&b), tr("Plugged in"));
+        b.charging = true;
+        assert_eq!(battery(&b), tr("Charging"));
+        b.percent = 100;
+        assert_eq!(battery(&b), tr("Fully charged"));
+        b.source_known = false;
+        assert_eq!(battery(&b), tr("Not available"));
+        b.source_known = true;
+        b.plugged = false;
+        assert_eq!(battery(&b), tr("On battery"));
+        assert_eq!(charge_rate(559), "559 mW");
+    }
+
+    #[test]
+    fn power_controls_match_windows_capabilities_and_fit_short_screens() {
+        use crate::ui::tests::{screen, state, Easel};
+        use smooth_platform::power::Plan;
+        let easel = Easel::new();
+        let mut st = state();
+        let ctx = screen(320.0);
+        st.power_modes = Some(Modes::Separate { plugged: Mode::Performance, battery: Mode::Efficiency });
+        st.effective_mode = Some(Mode::Performance);
+        st.plans.push(Plan { id: 1, name: "Balanced".into(), active: true });
+        let panel = easel.draw(&st, ctx, size(&st, ctx, Quick::Power), |ui| draw(ui, Quick::Power));
+        let (window, h) = panel.body.unwrap();
+        assert!(window.h < h && window.h > 0.0);
+        assert!(panel.spots.iter().any(|s| matches!(&s.act, Act::Url(u) if u == "ms-settings:powersleep")));
+        let content = |st: &State| easel.draw(st, ctx, (window.w, power_height(st)), |ui| {
+            ui.animate_controls = true;
+            body(ui, Quick::Power);
+        });
+        let out = content(&st);
+        assert_eq!(out.controls.len(), 2);
+        let selected: Vec<_> = out.spots.iter().filter_map(|s| match s.act {
+            Act::PowerPick(p) if s.role == Role::Radio(true) => Some(p),
+            _ => None,
+        }).collect();
+        assert_eq!(selected, [Pick::Mode(Source::Plugged, Mode::Performance), Pick::Mode(Source::Battery, Mode::Efficiency)]);
+        assert!(!out.spots.iter().any(|s| matches!(s.act, Act::PowerPick(Pick::Plan(_)))));
+        assert!(out.spots.iter().any(|s| s.label == tr("Manage power plans") && matches!(&s.act, Act::Url(u) if u.starts_with("shell:::"))));
+        assert_eq!(h, 2.0 * 82.0 + 60.0);
+        st.effective_mode = None;
+        assert_eq!(content(&st).spots.len(), out.spots.len());
+        st.plans.push(Plan { id: 2, name: "Custom".into(), active: false });
+        st.power_modes = Some(Modes::Single(Mode::Balanced));
+        st.power_failed = true;
+        let two = content(&st);
+        assert_eq!(two.controls.len(), 1);
+        assert_eq!(two.spots.iter().filter(|s| matches!(s.act, Act::PowerPick(Pick::Plan(_)))).count(), 2);
+        assert!(two.spots.iter().all(|s| s.r.bottom() <= power_height(&st)));
+        st.power_modes = None;
+        st.plans.clear();
+        assert!(!content(&st).spots.iter().any(|s| matches!(s.act, Act::PowerPick(_))));
+    }
+
+    #[test]
     fn every_paired_device_answers_a_click() {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
@@ -960,7 +1116,7 @@ mod tests {
         use crate::ui::tests::{screen, state, Easel};
         let easel = Easel::new();
         let mut st = state();
-        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, saver: false, minutes: None });
+        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, charge_mw: None, saver: false, minutes: None });
         let ctx = screen(1080.0);
         for n in 0..=Tile::ALL.len() {
             st.cfg.quick.tiles = Tile::ALL[..n].to_vec();
