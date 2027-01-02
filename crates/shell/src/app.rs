@@ -111,6 +111,8 @@ pub enum Tick {
     Hop,
     /// Bottom-bar companion walk and notification delivery animation.
     Companion,
+    CompanionWake,
+    BubbleEnd,
     /// Smart Living Wallpaper 30fps ambient animation (auto-pauses when desktop is covered).
     LivingWall,
     ThemeHover,
@@ -229,6 +231,8 @@ fn replace_pictures(have: &mut HashMap<isize, Rc<Bitmap>>, new: Vec<(isize, os::
 struct Devices {
     /// Whether Windows tells about those that come and go.
     watched: bool,
+    /// The next inventory establishes a silent baseline.
+    seed: bool,
     /// One has come since they were read.
     fresh: bool,
     /// When to read them again.
@@ -605,7 +609,7 @@ impl App {
             apps_at: None,
             apps_again: vec![],
             config_at,
-            devices: Devices { watched: false, fresh: false, next: Instant::now() },
+            devices: Devices { watched: false, seed: true, fresh: false, next: Instant::now() },
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
             quit: false,
@@ -765,6 +769,15 @@ impl App {
     }
 
     fn refresh(&mut self, dirty: u32) {
+        if dirty & (topic::CLOCK | topic::POWER | topic::PRIVACY | topic::SOUND | topic::NET | topic::WEATHER | topic::PILL | topic::MEDIA | topic::TIMER | topic::NOTES | topic::VIEW) != 0 {
+            let visible = self.visible && !self.game && self.screens.iter().any(|s| s.m.id == self.st.main && s.side == Side::Here);
+            views::companion::observe(&mut self.st, visible);
+            // Reduced motion and battery saver have no animation tick to clear a static message.
+            self.cancel(Tick::BubbleEnd);
+            if let Some(end) = self.st.companion.bubble_end() {
+                self.at(Tick::BubbleEnd, end);
+            }
+        }
         let mut failed = false;
         let mut whole = dirty == topic::ALL;
         let main = self.st.main;
@@ -942,6 +955,7 @@ impl App {
         let situation = crate::views::companion::detect_situation(&self.st);
         let comp_hidden = crate::views::companion::hidden_by_situation(&self.st);
         let comp_dance = self.st.cfg.companion.enabled
+            && !self.st.companion.sleeping
             && !comp_hidden
             && !self.st.cfg.bar.edge.upright()
             && ((situation == crate::views::companion::Situation::Music && self.st.cfg.companion.on_music == smooth_core::config::MusicBehavior::Bhangra)
@@ -955,6 +969,7 @@ impl App {
         let wave = self.st.keys.is_some() || comp_dance || wall_music || self.screens.iter().any(|s| s.has_wave()) || self.desktops.iter().any(|d| !self.covered.contains(&d.m.id) && d.has_wave());
         let dance = self.visible && playing && !self.motion.reduced && !self.st.saving() && wave;
         let comp_active = self.st.cfg.companion.enabled
+            && !self.st.companion.sleeping
             && !comp_hidden
             && !self.st.cfg.bar.edge.upright()
             && self.visible
@@ -1001,6 +1016,9 @@ impl App {
                     }
                 }
                 self.power();
+                if self.st.cfg.companion.enabled {
+                    views::companion::activity_sample(&mut self.st, self.visible, util::now(), util::idle_seconds());
+                }
                 self.look_at_keyboard();
                 self.screen_time();
                 self.expire_clips();
@@ -1139,6 +1157,8 @@ impl App {
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
             Tick::Companion => self.step_companion(),
+            Tick::CompanionWake => self.set_companion_nap(false),
+            Tick::BubbleEnd => self.dirty |= topic::VIEW,
             Tick::ThemeHover => {
                 let next = self.pending_theme.take();
                 self.preview_theme(next);
@@ -1200,7 +1220,8 @@ impl App {
                 self.dirty |= topic::POWER;
             }
             Tick::Devices => {
-                let _ = self.to.net.send(net::Cmd::Devices);
+                let cmd = if std::mem::take(&mut self.devices.seed) { net::Cmd::SeedDevices } else { net::Cmd::Devices };
+                let _ = self.to.net.send(cmd);
                 // A headset only tells its battery some time after it has connected.
                 let secs = if std::mem::take(&mut self.devices.fresh) { 15 } else { 600 };
                 self.devices.next = Instant::now() + Duration::from_secs(secs);
@@ -1368,12 +1389,14 @@ impl App {
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Plugged => self.after(Tick::Drives, 500),
             Ev::Resumed => {
+                self.st.companion.reset_reactions();
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
+                self.devices.seed = true;
                 self.device_came(3000);
                 self.power();
                 self.refresh_power();
@@ -1381,6 +1404,7 @@ impl App {
             Ev::Visible(on) => {
                 self.screen_time();
                 self.visible = on;
+                views::companion::activity_sample(&mut self.st, on, util::now(), util::idle_seconds());
                 self.restyle_desktops(self.motion);
                 self.look_at_keyboard();
                 self.dirty |= topic::CLOCK;
@@ -1400,6 +1424,11 @@ impl App {
             Ev::Saver(bit, on) => {
                 let was = self.st.saving();
                 self.st.saver = self.st.saver & !bit | if on { bit } else { 0 };
+                // Saver notifications can arrive without a general power broadcast.
+                // Read the same battery sample even if Mizu's motion policy overrides Windows.
+                if self.power() {
+                    self.refresh_power();
+                }
                 if self.st.saving() != was {
                     self.look();
                     self.restyle();
@@ -1544,12 +1573,19 @@ impl App {
     }
     /// The rings for batteries hear at once who comes and goes. What is left in them is read now and then, while they are seen.
     fn look_at_devices(&mut self) {
-        let on = self.st.cfg.status.devices && self.visible;
+        let rings = self.st.cfg.status.devices && self.visible;
+        let companion = self.visible && self.st.cfg.companion.enabled && !self.st.cfg.bar.edge.upright()
+            && !self.st.companion.sleeping && self.st.cfg.companion.bubbles != smooth_core::config::SpeechBubbles::Off;
+        let on = rings || companion;
         if on != self.devices.watched {
             (self.devices.watched, self.devices.next) = (on, Instant::now());
+            self.devices.fresh = on;
+            self.devices.seed = on;
             let _ = self.to.net.send(net::Cmd::WatchDevices(on));
         }
-        if on && self.shows(|i| i == Island::Status) && !self.game {
+        // Only existing status rings need periodic battery refreshes. Speech
+        // takes the initial snapshot and event-driven device changes.
+        if (rings && self.shows(|i| i == Island::Status) && !self.game) || (companion && self.devices.fresh) {
             self.at(Tick::Devices, self.devices.next);
         } else {
             self.cancel(Tick::Devices);
@@ -1768,14 +1804,16 @@ impl App {
                 let louder = s.stepped.take().and_then(|(exe, v)| Some((st.owner.get(&st.wins.iter().find(|w| w.exe == exe)?.hwnd)?.clone(), v)));
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
-                if !mine && st.sound != s {
+                if !mine && (st.sound != s || self.output != s.device) {
                     let turned = st.sound.device == s.device && (st.sound.volume, st.sound.muted) != (s.volume, s.muted);
                     smooth_platform::indicator::volume_ends(s.volume <= 0.0 || s.volume >= 1.0);
+                    let here = self.visible && !self.game && self.screens.iter().any(|screen| screen.m.id == st.main && screen.side == Side::Here);
+                    let spoken = views::companion::audio_changed(st, &self.output, &s, here);
                     st.sound = s;
                     self.dirty |= topic::SOUND;
                     // The first news only says how things are.
                     let there = std::mem::replace(&mut self.output, self.st.sound.device.clone());
-                    if let Some(d) = self.st.sound.devices.iter().find(|d| !there.is_empty() && d.id != there && d.id == self.st.sound.device) {
+                    if let Some(d) = self.st.sound.devices.iter().find(|d| !spoken && !there.is_empty() && d.id != there && d.id == self.st.sound.device) {
                         let (glyph, name) = (if d.headphones { g::HEADPHONES } else { g::SPEAKER }, d.name.clone());
                         self.hint(glyph, &name, "");
                     }
@@ -1800,6 +1838,9 @@ impl App {
                     n.keep_switches(&st.net);
                 }
                 if st.net != n {
+                    if st.cfg.companion.enabled && self.devices.watched && !self.devices.seed {
+                        st.companion.bluetooth_changed(&st.net, &n);
+                    }
                     st.net = n;
                     self.dirty |= topic::NET;
                 }
@@ -3619,8 +3660,19 @@ impl App {
         }
     }
 
+    pub fn set_companion_nap(&mut self, sleep: bool) {
+        self.st.companion.set_sleeping(sleep);
+        self.cancel(Tick::CompanionWake);
+        if sleep {
+            self.cancel(Tick::Companion);
+            self.after(Tick::CompanionWake, 60 * 60 * 1000);
+        }
+        // Re-evaluate the regular notification surface immediately.
+        self.dirty |= topic::VIEW | topic::PILL | topic::NOTES;
+    }
+
     fn step_companion(&mut self) {
-        if !self.st.cfg.companion.enabled || self.st.cfg.bar.edge.upright() || !self.visible || self.game {
+        if self.st.companion.sleeping || !self.st.cfg.companion.enabled || self.st.cfg.bar.edge.upright() || !self.visible || self.game {
             return;
         }
         let now = Instant::now();
@@ -4440,7 +4492,7 @@ mod tests {
         assert_eq!(active_levels(false, true, live), None);
     }
     fn bat(percent: u8, charging: bool, plugged: bool, saver: bool, minutes: Option<u32>) -> power::Battery {
-        power::Battery { percent, charging, plugged, saver, minutes }
+        power::Battery { percent, charging, plugged, source_known: true, saver, minutes }
     }
 
     #[test]

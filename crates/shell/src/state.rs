@@ -112,6 +112,9 @@ pub enum Quick {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Menu {
+    Companion,
+    CompanionDances,
+    CompanionCharacters,
     App(String),
     /// An app with an icon for each window, and this one.
     One(String, isize),
@@ -491,7 +494,8 @@ pub enum Act {
     NetPickBlock,
     NetUnblockAll,
     PetCompanion,
-    DanceCompanion,
+    DanceCompanion(crate::views::companion::WalkPose),
+    CompanionNap(bool),
     TestCompanionToast,
     ExportSetupCard,
     CopyShareCode,
@@ -1129,7 +1133,7 @@ impl State {
     }
     /// Whether notifications are delivered by the bar companion instead of the pill.
     pub fn uses_companion_toast(&self) -> bool {
-        self.cfg.companion.enabled && !self.cfg.bar.edge.upright() && self.cfg.companion.delivery != NotifDelivery::Pill
+        self.cfg.companion.enabled && !self.companion.sleeping && !self.cfg.bar.edge.upright() && self.cfg.companion.delivery != NotifDelivery::Pill
     }
     /// Whether things move, or are where they belong at once.
     pub fn moves(&self) -> bool {

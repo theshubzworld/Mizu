@@ -250,7 +250,8 @@ impl SharePreset {
                 compact_widgets: cfg.desktop.compact_widgets,
                 sort: cfg.desktop.sort,
             },
-            companion: cfg.companion.clone(),
+            // A shared appearance must not opt somebody into personal reminders.
+            companion: CompanionCfg { wellness: false, ..cfg.companion.clone() },
         }
     }
 
@@ -350,7 +351,7 @@ impl SharePreset {
         cfg.desktop.compact_widgets = self.desktop.compact_widgets;
         cfg.desktop.sort = self.desktop.sort;
 
-        cfg.companion = self.companion.clone();
+        cfg.companion = CompanionCfg { wellness: cfg.companion.wellness, ..self.companion.clone() };
         cfg.repair();
     }
 
@@ -712,8 +713,10 @@ mod tests {
         cfg.companion.kind = CompanionKind::Panda;
         cfg.companion.size = 1.45;
         cfg.companion.on_video = VideoBehavior::Nap;
+        cfg.companion.wellness = true;
 
         let preset = SharePreset::from_config("Sakura Panda", &cfg);
+        assert!(!preset.companion.wellness);
         let code = preset.to_code().unwrap();
         assert!(code.starts_with(CODE_PREFIX));
         let json = preset.to_json().unwrap();
@@ -733,8 +736,10 @@ mod tests {
 
         let mut recipient = Config::default();
         recipient.general.name = "Friend".into();
+        recipient.companion.wellness = true;
         recipient.bar.pins = Some(vec!["friend-app".into()]);
         extracted.apply(&mut recipient);
+        assert!(recipient.companion.wellness);
         assert_eq!(recipient.general.name, "Friend");
         assert_eq!(recipient.bar.pins, Some(vec!["friend-app".into()]));
         assert_eq!(recipient.look.gradient, Gradient::Sakura);

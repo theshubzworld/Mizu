@@ -1884,7 +1884,7 @@ mod tests {
         let ctx = Ctx { apps: 4, monitor: 0, w: 1920.0, h: 1080.0 };
         let mut st = State::new(Default::default(), plain());
         st.cfg.status.seconds = true;
-        st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, saver: false, minutes: None });
+        st.battery = Some(smooth_platform::power::Battery { percent: 100, charging: false, plugged: true, source_known: true, saver: false, minutes: None });
         st.track = Some(crate::state::tests::track("player", true));
         for edge in [Edge::Left, Edge::Right] {
             st.cfg.bar.edge = edge;
@@ -1927,7 +1927,7 @@ mod tests {
         st.sound.volume = 0.4;
         let says = |st: &State| status(st).join(" · ");
         assert_eq!(says(&st), "Not connected · Volume 40%");
-        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(125) });
+        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, saver: false, minutes: Some(125) });
         assert_eq!(says(&st), "Not connected · Volume 40% · 78%, 2h 5m left");
         (st.battery, st.sound.muted) = (None, true);
         assert_eq!(says(&st), "Not connected · Muted");
@@ -1955,7 +1955,7 @@ mod tests {
         use super::*;
         let c = State::new(Default::default(), plain()).pal;
         let look = |percent, charging, plugged, saver| {
-            let b = smooth_platform::power::Battery { percent, charging, plugged, saver, minutes: None };
+            let b = smooth_platform::power::Battery { percent, charging, plugged, source_known: true, saver, minutes: None };
             (battery_glyph(&b), battery_color(&b, &c, c.text))
         };
         assert_eq!(look(48, false, false, false), (g::BATTERY[5], c.text));

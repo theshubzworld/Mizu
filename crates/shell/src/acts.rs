@@ -59,6 +59,10 @@ fn brings_nothing(a: &Act) -> bool {
             | Act::EndProcess(_)
             | Act::EndProgram(_)
             | Act::Set(_)
+            | Act::Focus
+            | Act::Timer(_)
+            | Act::CompanionNap(_)
+            | Act::DanceCompanion(_)
             | Act::Hush(..)
             | Act::Only(_)
             | Act::RestartExplorer
@@ -329,6 +333,7 @@ impl App {
                 }
                 let _ = self.to.media.send(c);
             }
+            Act::Timer(_) | Act::Focus if chosen && self.st.timer.is_some() => {}
             Act::Timer(s) => self.timer(Timer::new(s, false)),
             Act::Focus => self.timer(Timer::new(self.st.cfg.home.focus_minutes * 60, true)),
             Act::Stopwatch => self.timer(Timer::up(Duration::ZERO)),
@@ -888,14 +893,25 @@ impl App {
             }
             Act::NetPickBlock => jobs::pick_and_block_app(&self.link),
             Act::NetUnblockAll => jobs::unblock_all_net_apps(&self.link),
+            Act::CompanionNap(sleep) => {
+                self.set_companion_nap(sleep);
+            }
             Act::PetCompanion => {
+                if self.st.companion.sleeping {
+                    self.set_companion_nap(false);
+                }
                 self.st.companion.pet(self.st.cfg.companion.walk);
+                self.dirty |= topic::VIEW;
                 if self.st.cfg.companion.enabled {
                     self.after(Tick::Companion, 1);
                 }
             }
-            Act::DanceCompanion => {
-                self.st.companion.dance();
+            Act::DanceCompanion(pose) => {
+                if self.st.companion.sleeping {
+                    self.set_companion_nap(false);
+                }
+                self.st.companion.dance(pose);
+                self.dirty |= topic::VIEW;
                 if self.st.cfg.companion.enabled {
                     self.after(Tick::Companion, 1);
                 }

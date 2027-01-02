@@ -3,6 +3,14 @@
 //! with Bhangra dance, Moonwalk, Breakdance Spin, Cool Hands-Back, Patrol, Crazy Zoomies,
 //! Sneaky Tiptoe, Chai Break, Sleepy Nap, live size scaling, music-reactive beat groove,
 //! and Push-from-Right / Toss-Upward notification banner deliveries.
+mod reactions;
+mod speech;
+mod activity;
+mod personality;
+use reactions::Reaction;
+pub use reactions::observe;
+pub use activity::{activity_sample, audio_changed, summary};
+pub(crate) use reactions::observe_at;
 use crate::layout;
 use crate::state::*;
 use crate::ui::*;
@@ -115,7 +123,7 @@ pub fn detect_situation(st: &State) -> Situation {
 
 /// Whether situational settings request hiding the companion right now (notifications still wake it up!).
 pub fn hidden_by_situation(st: &State) -> bool {
-    if st.companion.delivery.is_some() || st.toast.is_some() || st.companion.dance_t > 0.0 {
+    if st.companion.delivery.is_some() || (st.toast.is_some() && st.uses_companion_toast()) || st.companion.dance_t > 0.0 {
         return false;
     }
     let cfg = &st.cfg.companion;
@@ -175,6 +183,9 @@ pub struct CompanionRuntime {
     pub last_click: Option<Instant>,
     /// On-demand Bhangra dance burst timer (`> 0` seconds).
     pub dance_t: f32,
+    pub sleeping: bool,
+    reactions: reactions::Reactions,
+    activity: activity::Activity,
     /// Startled `!` wake-up timer when woken from `Nap`.
     pub wake_t: f32,
     /// Smoothed live audio beat level (`0.0..=1.0`) when music is playing.
@@ -207,6 +218,9 @@ impl Default for CompanionRuntime {
             pet_t: 0.0,
             last_click: None,
             dance_t: 0.0,
+            sleeping: false,
+            reactions: Default::default(),
+            activity: Default::default(),
             wake_t: 0.0,
             beat: 0.0,
             scale: 1.0,
@@ -239,22 +253,46 @@ impl CompanionRuntime {
             self.wake_t = 0.48;
         }
         if double {
-            self.dance();
+            self.dance(WalkPose::Bhangra);
             return;
         }
         self.pet_t = 0.95;
-        if cfg_walk == WalkStyle::Auto {
+        self.reactions.queue(Reaction::Pet);
+        if cfg_walk == WalkStyle::Auto && self.dance_t <= 0.0 {
             self.cycle = (self.cycle + 1) % 7;
             (self.pose, self.pose_left) = Self::auto_slot(self.cycle);
         }
     }
 
-    /// Burst straight into an energetic Bhangra dance on command!
-    pub fn dance(&mut self) {
+    pub fn reset_reactions(&mut self) {
+        self.reactions = Default::default();
+    }
+
+    pub fn bubble_end(&self) -> Option<Instant> {
+        self.reactions.speech_cue().map(|(_, end)| end).filter(|end| *end > Instant::now())
+    }
+
+    pub fn set_sleeping(&mut self, sleeping: bool) {
+        self.sleeping = sleeping;
+        self.reactions = Default::default();
+        self.activity = Default::default();
+        self.delivery = None;
+        self.ghost_toast = None;
+        self.scale = 1.0;
+        self.pet_t = 0.0;
+        self.dance_t = 0.0;
+        self.last_click = None;
+        self.wake_t = if sleeping { 0.0 } else { 0.48 };
+        self.pose = if sleeping { WalkPose::Nap } else { WalkPose::Idle };
+        self.pose_left = 1.0;
+    }
+
+    pub fn dance(&mut self, pose: WalkPose) {
+        self.reactions.interrupt();
         if self.pose == WalkPose::Nap {
             self.wake_t = 0.48;
         }
-        self.pose = WalkPose::Bhangra;
+        self.pose = pose;
         self.dance_t = 6.5;
         self.pet_t = 0.0;
     }
@@ -282,6 +320,9 @@ impl CompanionRuntime {
         }
         if self.dance_t > 0.0 {
             self.dance_t = (self.dance_t - dt).max(0.0);
+            if self.dance_t == 0.0 {
+                (self.pose, self.pose_left) = Self::auto_slot(self.cycle);
+            }
         }
         if self.wake_t > 0.0 {
             self.wake_t = (self.wake_t - dt).max(0.0);
@@ -405,9 +446,7 @@ impl CompanionRuntime {
         let mut work_slow = 1.0f32;
 
         // Select walk / dance mood based on explicit triggers, situation, and user style.
-        if self.dance_t > 0.0 {
-            self.pose = WalkPose::Bhangra;
-        } else if cfg.walk == WalkStyle::Auto {
+        if self.dance_t <= 0.0 && cfg.walk == WalkStyle::Auto {
             match situation {
                 Situation::Focus => match cfg.on_focus {
                     FocusBehavior::Nap => self.pose = WalkPose::Nap,
@@ -483,7 +522,7 @@ impl CompanionRuntime {
                     }
                 }
             }
-        } else {
+        } else if self.dance_t <= 0.0 {
             self.pose = match cfg.walk {
                 WalkStyle::Auto => WalkPose::Cool,
                 WalkStyle::Bhangra => WalkPose::Bhangra,
@@ -502,7 +541,7 @@ impl CompanionRuntime {
             self.pose_left = 2.0;
         }
         let dance_spd = cfg.dance_speed.clamp(0.35, 1.8);
-        let active_pose = if (self.hovered && self.dance_t <= 0.0) || self.pet_t > 0.0 { WalkPose::Idle } else { self.pose };
+        let active_pose = if (self.hovered && self.dance_t <= 0.0) || self.pet_t > 0.0 || self.reactions.current(Instant::now()).is_some() { WalkPose::Idle } else { self.pose };
         let px_per_sec = match active_pose {
             WalkPose::Idle | WalkPose::Chai | WalkPose::Watch | WalkPose::Nap | WalkPose::Spin => 0.0,
             WalkPose::Bhangra => 8.5 * dance_spd,
@@ -753,10 +792,30 @@ pub fn draw_companion(p: &mut Painter, st: &State, stage: &StageLayout) {
 
     // 2. Compute pose dynamics (squash, stretch, tilt, hop, arms style, eye expression).
     let delivering = comp.delivery.as_ref();
-    let active_pose = if (comp.hovered && comp.dance_t <= 0.0) || comp.pet_t > 0.0 { WalkPose::Idle } else { comp.pose };
+    let reaction = if let Some(delivery) = delivering {
+        comp.ghost_toast.as_ref().filter(|_| delivery.phase == DeliverPhase::Present).map(|t| Reaction::courier(&t.to))
+    } else if comp.sleeping || comp.pet_t > 0.0 || comp.dance_t > 0.0 || st.reduced_motion() {
+        None
+    } else {
+        comp.reactions.current(Instant::now())
+    };
+    let active_pose = if comp.sleeping {
+        WalkPose::Nap
+    } else if let Some(r) = reaction {
+        r.pose()
+    } else if (comp.hovered && comp.dance_t <= 0.0) || comp.pet_t > 0.0 {
+        WalkPose::Idle
+    } else {
+        comp.pose
+    };
     let stride = comp.phase.sin();
     let stride2 = (comp.phase * 2.0).sin();
 
+    let routine = (delivering.is_none() && reaction.is_none() && !comp.sleeping && !comp.hovered
+        && comp.pet_t <= 0.0 && comp.wake_t <= 0.0 && comp.dance_t <= 0.0
+        && active_pose == WalkPose::Idle && comp.cycle == 1 && st.cfg.companion.walk == WalkStyle::Auto
+        && !st.reduced_motion() && detect_situation(st) == Situation::Desktop)
+        .then(|| (1.0 - comp.pose_left / 3.2).clamp(0.0, 1.0));
     let (mut sx, mut sy, mut tilt, mut hop_y, mut arm_mode, mut eye_mode) = match delivering {
         Some(d) => match (d.mode, d.phase) {
             (NotifDelivery::PushRight, DeliverPhase::Rush) => (1.06, 0.94, 0.16, stride.abs() * 5.0, ArmMode::Swing, EyeMode::Excited),
@@ -801,11 +860,29 @@ pub fn draw_companion(p: &mut Painter, st: &State, stage: &StageLayout) {
             WalkPose::Chai => (1.02, 0.96 + (comp.clock * 2.2).sin() * 0.018, -0.02, 0.0, ArmMode::Chai, EyeMode::Happy),
             WalkPose::Watch => (1.01, 0.97 + (comp.clock * 1.9).sin() * 0.015, -0.03, 0.0, ArmMode::Popcorn, EyeMode::Normal),
             WalkPose::Nap => (1.09, 0.86 + (comp.clock * 1.8).sin() * 0.028, 0.04, 0.0, ArmMode::Relax, EyeMode::Sleep),
+            WalkPose::Idle if routine.is_some() => personality::pose(kind, routine.unwrap_or_default()),
             WalkPose::Idle => {
                 (1.0, 1.0 + (comp.clock * 2.6).sin() * 0.022, 0.0, 0.0, if comp.hovered { ArmMode::Wave } else { ArmMode::Relax }, if comp.hovered { EyeMode::Happy } else { EyeMode::Normal })
             }
         },
     };
+
+    if let Some(r) = reaction {
+        if r.carry() {
+            arm_mode = ArmMode::HoldOrb;
+            eye_mode = if r.concerned() { EyeMode::Normal } else { EyeMode::Happy };
+        }
+        if r.concerned() { eye_mode = EyeMode::Normal; }
+        if matches!(r, Reaction::Welcome | Reaction::Pet | Reaction::BluetoothOn) {
+            arm_mode = ArmMode::Wave;
+            eye_mode = EyeMode::Happy;
+        }
+        if matches!(r, Reaction::Connected | Reaction::Full | Reaction::Online | Reaction::WifiOnline | Reaction::Stretch) {
+            arm_mode = ArmMode::Cheer;
+            eye_mode = EyeMode::Happy;
+            hop_y = (comp.clock * 6.0).sin().abs() * 5.0;
+        }
+    }
 
     // Petting celebration overrides hop & eyes!
     if comp.pet_t > 0.0 {
@@ -952,12 +1029,24 @@ pub fn draw_companion(p: &mut Painter, st: &State, stage: &StageLayout) {
         dark: pal.dark,
         bhangra: is_bhangra,
         moonwalk: active_pose == WalkPose::Moonwalk && delivering.is_none(),
-        belly_slide: kind == CompanionKind::Penguin && active_pose == WalkPose::Crazy && delivering.is_none(),
+        belly_slide: kind == CompanionKind::Penguin && (active_pose == WalkPose::Crazy || routine.is_some()) && delivering.is_none(),
         hop: hop_y,
         dance_speed: dance_spd,
     };
 
-    p.transformed((50.0, 97.5), (cx, fy - hop_y), sx * flip * k, sy * k, angle, |p| draw_kind(p, kind, &frame));
+    p.transformed((50.0, 97.5), (cx, fy - hop_y), sx * flip * k, sy * k, angle, |p| {
+        draw_kind(p, kind, &frame);
+        if let Some(t) = routine { personality::prop(p, kind, t, pal.accent); }
+        if let Some(r) = reaction {
+            r.draw(p, comp.clock, pal.accent);
+        }
+    });
+
+    if let Some((cue, end)) = comp.reactions.speech_cue() {
+        if delivering.is_none() && st.toast.is_none() && !comp.sleeping && comp.dance_t <= 0.0 {
+            speech::draw(p, st, stage, cue, end);
+        }
+    }
 
     // Subtle effort lines beside hands when pushing banner.
     if delivering.is_some_and(|d| d.phase == DeliverPhase::Push) {
@@ -1649,7 +1738,8 @@ fn draw_astro(p: &mut Painter, f: &CharFrame) {
 pub fn draw_banner(ui: &mut Ui) {
     let c = ui.c;
     let toast = ui.st.toast.as_ref().or(ui.st.companion.ghost_toast.as_ref());
-    let Some(Toast { note: n, to, .. }) = toast else { return };
+    let Some(t) = toast else { return };
+    let Toast { note: n, to, .. } = t;
     let full = ui.p.area();
 
     let open_act = match to {
@@ -1658,38 +1748,59 @@ pub fn draw_banner(ui: &mut Ui) {
         To::File(path) => Act::Reveal(path.clone()),
         To::Update => Act::Open(What::Update),
         To::Timer(_) => Act::Open(What::Home),
-        To::Event(Some(url)) => Act::Url(url.clone()),
+        To::Event(Some(url)) => Act::Join(url.clone()),
         To::Event(None) => Act::Open(What::Calendar),
     };
     let label = format!("{}: {}. {}", n.app, n.title, n.body);
+    let offered = super::bar::offered(ui.st);
     let spot = ui.spot(full, &label, 18.0, open_act);
     spot.alt = Act::NoteDismiss(n.id);
+    spot.take = offered;
 
     ui.p.fill(rect(6.0, 14.0, 3.5, full.h - 28.0), 2.0, c.accent);
 
     let mut row = full.inset(14.0, 9.0);
     let av = row.cut_left(40.0).center(38.0, 38.0);
-    match smooth_core::color::Color::parse(&n.body) {
-        _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, av),
-        Some(picked) => ui.p.fill(av.center(32.0, 32.0), 10.0, picked),
-        None if n.app == smooth_core::APP => super::welcome::mark(ui, av.center(28.0, 28.0)),
-        None => {
-            ui.p.fill(av, 12.0, c.accent.alpha(0.16));
-            ui.p.icon(g::BELL, av, 19.0, c.accent);
-        }
+    let icon = match to {
+        To::Event(_) => g::CALENDAR,
+        To::Timer(true) => g::FOCUS,
+        To::Timer(false) => g::TIMER,
+        To::File(_) | To::Update => g::DOWNLOAD,
+        _ => g::BELL,
+    };
+    if !n.aumid.is_empty() || n.face.is_some() {
+        ui.sender(n, av);
+    } else if let Some(picked) = Color::parse(&n.body) {
+        ui.p.fill(av.center(32.0, 32.0), 10.0, picked);
+    } else {
+        ui.p.fill(av, 12.0, c.accent.alpha(0.16));
+        ui.p.icon(icon, av, 19.0, c.accent);
     }
     row.cut_left(11.0);
 
-    let close_r = row.cut_right(30.0).center(26.0, 26.0);
+    let close_r = row.cut_right(28.0).center(26.0, 26.0);
     ui.icon_button(close_r, g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
     row.cut_right(6.0);
+    if let Some((text, name, act, width)) = super::note::extra(ui.p.shared(), t) {
+        let width = width.min(98.0);
+        let button = row.cut_right(width).center(width, 30.0);
+        ui.button(button, None, &text, Kind::Normal, act).label = name.into();
+        row.cut_right(8.0);
+    } else if let To::File(path) = to {
+        let button = row.cut_right(30.0).center(28.0, 28.0);
+        ui.icon_button(button, g::FOLDER, tr("Show in folder"), Act::Reveal(path.clone()));
+        row.cut_right(6.0);
+    }
 
     let title = if n.title.is_empty() { &n.app } else { &n.title };
     let body = n.body.replace('\n', " · ");
     let sub = if body.is_empty() { &n.app } else { &body };
 
+    if ui.p.measure(sub, 12.2, 400) <= row.w {
+        row.cut_top(10.0);
+    }
     let mut head = row.cut_top(20.0);
-    if !n.app.is_empty() && n.app != *title {
+    if !n.app.is_empty() && n.app != *title && head.w > 190.0 {
         let aw = ui.p.measure(&n.app, 11.0, 500).min(82.0) + 4.0;
         let app_r = head.cut_right(aw);
         ui.right(&n.app, app_r, 11.0, 500, c.faint);
@@ -1724,6 +1835,66 @@ mod tests {
             until: Instant::now() + Duration::from_secs(10),
             to: To::Sender,
         }
+    }
+
+    #[test]
+    fn return_summary_counts_only_unmuted_alerts_during_absence_and_open_tasks() {
+        let mut st = crate::ui::tests::state();
+        assert_eq!(summary(&st), None);
+        activity_sample(&mut st, false, 200, 0);
+        activity_sample(&mut st, true, 1200, 0);
+        for (at, app) in [(199, "early"), (201, "ok"), (202, "muted"), (1201, "late")] {
+            let mut note = sample_toast().note;
+            note.at = at;
+            note.aumid = app.to_string();
+            st.notes.push(note);
+        }
+        st.cfg.alerts.muted.push("muted".into());
+        for done in [false, true] {
+            st.todos.push(smooth_core::store::Todo { text: "private".into(), done, day: st.today() });
+        }
+        st.cfg.home.notifications = true;
+        st.cfg.home.todo = true;
+        assert_eq!(summary(&st), Some((Some(1), Some(1))));
+        st.notes_denied = true;
+        assert_eq!(summary(&st), Some((None, Some(1))));
+        st.cfg.home.todo = false;
+        assert_eq!(summary(&st), None);
+    }
+
+    #[test]
+    fn temporary_dances_return_to_the_selected_walk() {
+        let cfg = CompanionCfg { walk: WalkStyle::Patrol, ..Default::default() };
+        for pose in [WalkPose::Bhangra, WalkPose::Moonwalk, WalkPose::Spin] {
+            let mut c = CompanionRuntime::default();
+            c.dance(pose);
+            for _ in 0..100 {
+                c.step(0.05, &cfg, None, 0, 320.0, Situation::Desktop, 0.0);
+                assert_eq!(c.pose, pose);
+            }
+            for _ in 0..32 {
+                c.step(0.05, &cfg, None, 0, 320.0, Situation::Desktop, 0.0);
+            }
+            assert_eq!(c.pose, WalkPose::Patrol);
+        }
+    }
+
+    #[test]
+    fn nap_stops_the_delivery_and_leaves_the_notification_in_the_pill() {
+        let mut st = crate::ui::tests::state();
+        st.toast = Some(sample_toast());
+        for _ in 0..40 {
+            st.companion.step(0.033, &st.cfg.companion, st.toast.as_ref(), 1, 320.0, Situation::Desktop, 0.0);
+        }
+        assert!(st.companion.banner_visible());
+        st.companion.set_sleeping(true);
+        assert!(st.companion.delivery.is_none() && st.companion.ghost_toast.is_none());
+        assert_eq!(st.companion.pose, WalkPose::Nap);
+        assert!(!st.uses_companion_toast());
+        assert_eq!(st.pill(1), Pill::Toast);
+        st.companion.set_sleeping(false);
+        assert!(st.uses_companion_toast());
+        assert_ne!(st.pill(1), Pill::Toast);
     }
 
     #[test]
@@ -1781,7 +1952,7 @@ mod tests {
         assert!(matches!(c.pose, WalkPose::Cool | WalkPose::Idle | WalkPose::Chai | WalkPose::Nap));
 
         // Explicit dance trigger works anytime.
-        c.dance();
+        c.dance(WalkPose::Bhangra);
         c.step(0.033, &cfg, None, 0, 320.0, Situation::Desktop, 0.0);
         assert_eq!(c.pose, WalkPose::Bhangra);
         assert!(c.dance_t > 6.0);

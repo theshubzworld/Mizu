@@ -2,6 +2,24 @@
 
 What is under a version here becomes the text of its release, and what the program shows before it updates.
 
+## 1.0.11
+
+### Companion 2.0
+
+- The companion shows a glass speech bubble with your battery percentage when you connect or disconnect power. It distinguishes charging from being plugged in at a held charge.
+- Get a brief heads-up at 15% or less on battery, at 100% on external power, and when battery saver turns on or off. Simultaneous changes share one message.
+- Choose **Essential** (default), **Playful** or **Off** under **Settings → Companion → Speech bubbles**. Off keeps silent gestures and courier deliveries. Messages are localized, last 2.5 seconds and stay still with reduced motion or battery saver.
+- Get connection updates for Wi-Fi, network access, paired Bluetooth devices, headphone output changes and microphone use. A headset that changes both Bluetooth and audio output gets one message.
+- Each of the ten characters has a distinct idle routine in Auto and a short signature line in Playful. Playful also reacts to petting, screenshots, rain, pauses in playback and late nights.
+- After ten minutes away, the companion waves. Right-click within the next hour to see counts of available missed notifications and open tasks. Choose the counts to open Home.
+- Turn on **Wellness reminders** for a water, stretch or eye break every 30 active minutes. They start off and stay personal when you share a setup.
+- Speech stays quiet during Focus, Do Not Disturb, video playback, games and naps. A courier delivery clears the bubble.
+- Right-click the companion to start Focus or a five-minute break, choose a character, play Bhangra, Moonwalk or Breakdance, or open Settings. An active timer stays in place.
+- Preview all ten characters in the right-click menu. A dance lasts a few seconds, then the companion returns to its usual routine.
+- Let the companion nap for an hour. Alerts still appear through the normal Pill or corner card. Click the companion or choose **Resume** to wake it early.
+- The companion celebrates when you plug in power and shows a low-battery cue at 15% or less while unplugged. It also reacts to connection loss and recovery, microphone activation, screenshots, rain, late evenings and paused playback. These cues stay quiet during Focus, Do Not Disturb and video playback.
+- Companion deliveries now carry a prop for the occasion, including a parcel for downloads and a trophy after Focus. Join meetings, add five minutes to a timer or reveal a downloaded file directly from its banner.
+
 ## 1.0.10
 
 Two new options in **Settings → Islands → Pill** are off by default.

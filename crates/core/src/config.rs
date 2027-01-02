@@ -74,6 +74,10 @@ choice!(
     WalkStyle { Auto, Bhangra, Moonwalk, Cool, Patrol, Crazy, Sneaky }
 );
 choice!(
+    /// Short, non-interactive companion status messages.
+    SpeechBubbles { Essential, Off, Playful }
+);
+choice!(
     /// How incoming notifications are delivered on screen.
     NotifDelivery { PushRight, TossUp, Pill }
 );
@@ -1291,6 +1295,9 @@ pub struct CompanionCfg {
     pub on_work: WorkBehavior,
     pub on_focus: FocusBehavior,
     pub delivery: NotifDelivery,
+    pub bubbles: SpeechBubbles,
+    /// Optional, local reminders during active desktop use.
+    pub wellness: bool,
 }
 
 impl Default for CompanionCfg {
@@ -1307,6 +1314,8 @@ impl Default for CompanionCfg {
             on_work: WorkBehavior::Slow,
             on_focus: FocusBehavior::Nap,
             delivery: NotifDelivery::PushRight,
+            bubbles: SpeechBubbles::Essential,
+            wellness: false,
         }
     }
 }
@@ -1950,6 +1959,18 @@ mod tests {
         assert_eq!(c.status, Status { date: DateShows::Full, ..Default::default() });
         assert_eq!((c.bar, c.general), Default::default());
         assert!(Config::default().with("nothing.date = 1").is_none() && Config::default().with("full").is_none());
+    }
+    #[test]
+    fn speech_bubbles_default_for_existing_setups_and_round_trip() {
+        let mut cfg = Config::parse("[companion]\nenabled = true");
+        assert_eq!(cfg.companion.bubbles, SpeechBubbles::Essential);
+        assert!(!cfg.companion.wellness);
+        cfg.companion.wellness = true;
+        assert!(Config::parse(&toml::to_string(&cfg).unwrap()).companion.wellness);
+        for mode in SpeechBubbles::ALL {
+            cfg.companion.bubbles = *mode;
+            assert_eq!(Config::parse(&toml::to_string(&cfg).unwrap()).companion.bubbles, *mode);
+        }
     }
     #[test]
     fn pill_preferences_are_independent_and_backward_compatible() {

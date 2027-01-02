@@ -18,6 +18,7 @@ pub struct Battery {
     pub percent: u8,
     pub charging: bool,
     pub plugged: bool,
+    pub source_known: bool,
     pub saver: bool,
     pub minutes: Option<u32>,
 }
@@ -29,6 +30,7 @@ pub fn battery() -> Option<Battery> {
         percent: s.BatteryLifePercent,
         charging: s.BatteryFlag & 8 != 0,
         plugged: s.ACLineStatus == 1,
+        source_known: matches!(s.ACLineStatus, 0 | 1),
         saver: s.SystemStatusFlag == 1,
         minutes: (s.BatteryLifeTime != u32::MAX).then_some(s.BatteryLifeTime / 60),
     })

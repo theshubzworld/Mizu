@@ -230,6 +230,55 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             let line = |e: Engine, label: &str| i(if now == e { g::CHECK } else { NONE }, label, Act::Set(std::rc::Rc::new(move |c: &mut Config| c.search.engine = e)));
             Engine::KNOWN.iter().map(|k| line(k.0, k.1)).chain([None, line(Engine::Own, tr("Another one"))]).collect()
         }
+        Menu::Companion => {
+            let mut rows = vec![];
+            if let Some((notes, tasks)) = super::companion::summary(st) {
+                let mut counts = vec![];
+                if let Some(n) = notes { counts.push(format!("{} {n}", tr("Notifications"))); }
+                if let Some(n) = tasks { counts.push(format!("{} {n}", tr("To do"))); }
+                rows.push(says(QUESTION, tr("Welcome back!").to_owned()));
+                rows.push(i(g::HOME, &counts.join("  ·  "), Act::Open(What::Home)));
+                rows.push(None);
+            }
+            if st.timer.is_some() {
+                rows.push(i(g::TIMER, tr("Timer and focus"), Act::Open(What::Home)));
+            } else if st.cfg.home.timer {
+                let focus = format!("{} · {} {}", tr("Focus"), st.cfg.home.focus_minutes, tr("min"));
+                let rest = format!("{} · 5 {}", tr("Break"), tr("min"));
+                rows.extend([i(g::FOCUS, &focus, Act::Focus), i(g::TIMER, &rest, Act::Timer(300))]);
+            }
+            if !rows.is_empty() {
+                rows.push(None);
+            }
+            if st.companion.sleeping {
+                rows.push(i(g::PLAY, tr("Resume"), Act::CompanionNap(false)));
+            } else {
+                if !st.reduced_motion() {
+                    rows.push(i(g::HEADPHONES, tr("Dance now"), Act::Open(What::Menu(Menu::CompanionDances))));
+                }
+                rows.push(i(g::MOON, &format!("{} · 60 {}", tr("Nap"), tr("min")), Act::CompanionNap(true)));
+            }
+            let name = super::settings::companion_name(st.cfg.companion.kind);
+            rows.push(i(g::COMPANION, &format!("{} · {name}", tr("Companion")), Act::Open(What::Menu(Menu::CompanionCharacters))));
+            rows.push(None);
+            rows.push(i(g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::Companion))));
+            rows
+        }
+        Menu::CompanionDances => {
+            use super::companion::WalkPose;
+            vec![
+                i(g::HEADPHONES, tr("Bhangra"), Act::DanceCompanion(WalkPose::Bhangra)),
+                i(g::MOON, tr("Moonwalk"), Act::DanceCompanion(WalkPose::Moonwalk)),
+                i(g::REFRESH, tr("Breakdance"), Act::DanceCompanion(WalkPose::Spin)),
+            ]
+        }
+        Menu::CompanionCharacters => smooth_core::config::CompanionKind::ALL
+            .iter()
+            .map(|&kind| {
+                let icon = if kind == st.cfg.companion.kind { g::CHECK } else { NONE };
+                i(icon, super::settings::companion_name(kind), Act::Set(std::rc::Rc::new(move |c| c.companion.kind = kind)))
+            })
+            .collect(),
         Menu::System => {
             let tools = ["Installed apps", "Power options", "Event Viewer", "About this PC", "Device Manager", "Network connections", "Disk Management", "Computer Management"];
             let mut v: Vec<_> = tools.into_iter().filter_map(search::tool).map(|(glyph, label, act)| i(glyph, label, act)).collect();
@@ -474,7 +523,9 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, m: &Menu) -> (f32, f32) {
     let w = w.fold(if cols > 1 { 0.0 } else { 120.0 }, f32::max).min(if matches!(m, Menu::App(_)) { 400.0 } else { 320.0 });
     let first = &v[..v.len().div_ceil(cols)];
     let h = if scrolls(m) { height(&v, ROW).min(SEEN) } else { height(first, row_height(ctx, first)) };
-    ((w.ceil() + 54.0) * cols as f32 + 14.0, h + 14.0)
+    // Reserve the trailing chevron or selection check as well as the leading icon.
+    let trailing = if matches!(m, Menu::Companion | Menu::CompanionCharacters) { 18.0 } else { 0.0 };
+    ((w.ceil() + 54.0 + trailing) * cols as f32 + 14.0, h + 14.0)
 }
 
 pub fn draw(ui: &mut Ui, m: &Menu) {
@@ -489,6 +540,21 @@ pub fn draw(ui: &mut Ui, m: &Menu) {
     }
     let (n, w) = (items.len().div_ceil(columns(m)), a.w / columns(m) as f32);
     let row = row_height(ui.ctx, &items[..n]);
+    if *m == Menu::CompanionCharacters {
+        let c = ui.c;
+        for (entry, &kind) in items.into_iter().flatten().zip(smooth_core::config::CompanionKind::ALL) {
+            let r = a.cut_top(row);
+            ui.spot(r, &entry.label, 11.0, entry.act);
+            let mut text = r.inset(8.0, 0.0);
+            super::companion::draw_portrait(ui.p, kind, &c, text.cut_left(28.0));
+            text.cut_left(10.0);
+            if entry.glyph == g::CHECK {
+                ui.p.icon(g::CHECK, text.cut_right(16.0), 13.0, c.accent);
+            }
+            ui.text(&entry.label, text, 13.0, 400, c.text);
+        }
+        return;
+    }
     while !items.is_empty() {
         let rest = items.split_off(n.min(items.len()));
         rows(ui, a.cut_left(w), std::mem::replace(&mut items, rest), row);
@@ -514,8 +580,12 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
             ui.text(&i.label, r.inset(11.0, 0.0), 13.0, 600, c.text);
             continue;
         }
+        let submenu = matches!(i.act, Act::Open(What::Menu(Menu::CompanionDances | Menu::CompanionCharacters)));
         ui.spot(r, &i.label, 11.0, i.act);
         let mut q = r.inset(11.0, 0.0);
+        if submenu {
+            ui.p.icon(g::RIGHT, q.cut_right(14.0), 10.0, c.dim);
+        }
         let col = if i.bad { c.bad } else { c.text };
         let place = q.cut_left(16.0);
         if i.glyph != NONE {
@@ -529,6 +599,23 @@ fn rows(ui: &mut Ui, mut a: Rect, items: Vec<Option<Item>>, row: f32) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn companion_menu_protects_existing_timers_and_offers_all_characters() {
+        let mut st = crate::ui::tests::state();
+        let menu = |st: &State, m| items(st, crate::ui::tests::screen(1080.0), &m).into_iter().flatten().map(|i| i.act).collect::<Vec<_>>();
+        let home = menu(&st, Menu::Companion);
+        assert!(home.iter().any(|a| matches!(a, Act::Timer(300))));
+        assert!(home.iter().any(|a| matches!(a, Act::Focus)));
+        assert_eq!(menu(&st, Menu::CompanionCharacters).len(), 10);
+        assert_eq!(menu(&st, Menu::CompanionDances).len(), 3);
+        st.timer = Some(Timer::new(120, true));
+        st.companion.set_sleeping(true);
+        let asleep = menu(&st, Menu::Companion);
+        assert!(!asleep.iter().any(|a| matches!(a, Act::Timer(_) | Act::Focus | Act::Open(What::Menu(Menu::CompanionDances)))));
+        assert!(asleep.iter().any(|a| matches!(a, Act::CompanionNap(false))));
+        assert!(asleep.iter().any(|a| matches!(a, Act::Open(What::Home))));
+    }
+
     #[test]
     fn the_typeface_in_use_comes_first_and_only_once() {
         let mut st = crate::ui::tests::state();

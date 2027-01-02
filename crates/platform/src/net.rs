@@ -67,6 +67,8 @@ pub struct Net {
     /// The network that could not be joined last time.
     pub failed: Option<String>,
     pub devices: Vec<Bluetooth>,
+    /// A fresh baseline after a gap in device observation.
+    pub device_epoch: u32,
     /// What they have not done yet, or not at all.
     pub asked: Vec<Asked>,
     /// How many times something was switched on or off here. What was read before the last of them is out of date.
@@ -150,6 +152,8 @@ pub enum Cmd {
     Scanned(Instant),
     /// List paired Bluetooth devices.
     Devices,
+    /// Refresh the inventory without treating changes during sleep as live events.
+    SeedDevices,
     /// Say when one of them connects or leaves.
     WatchDevices(bool),
     WifiPower(bool),
@@ -554,7 +558,10 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
         let mut cmd = Cmd::Refresh;
         loop {
             let mut scan = matches!(cmd, Cmd::Scan);
-            let mut devices = matches!(cmd, Cmd::Devices);
+            let mut devices = matches!(cmd, Cmd::Devices | Cmd::SeedDevices);
+            if matches!(cmd, Cmd::SeedDevices) {
+                net.device_epoch = net.device_epoch.wrapping_add(1);
+            }
             net.switched += matches!(cmd, Cmd::WifiPower(_) | Cmd::BluetoothPower(_) | Cmd::Airplane(_) | Cmd::Hotspot(_)) as u32;
             match cmd {
                 Cmd::Scanned(until) => {

@@ -495,6 +495,113 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             (st.cfg.search.engine, st.cfg.search.apps_as) = (Engine::Own, AppsAs::List);
             What::Settings(Page::Search)
         }
+        "menu-companion" => What::Menu(Menu::Companion),
+        "companion-idle" | "bubble-pet" | "bubble-offline" | "bubble-wifi" | "bubble-bluetooth"
+        | "bubble-headphones" | "bubble-mic" | "bubble-welcome" | "menu-return" | "bubble-water"
+        | "bubble-stretch" | "bubble-rest" | "bubble-photo" | "bubble-rain" | "bubble-late" | "bubble-paused" => {
+            use views::companion::{activity_sample, observe_at, WalkPose};
+            st.active = 0;
+            st.battery = None;
+            st.cfg.companion.enabled = true;
+            st.companion.x_norm = 0.54;
+            st.companion.clock = 1.5;
+            if name != "bubble-paused" { st.track = None; }
+            st.in_use.microphone.clear();
+            st.shot = None;
+            st.now = 21 * 3600;
+            let at = Instant::now() - Duration::from_millis(500);
+            observe_at(st, true, at);
+            match name {
+                "companion-idle" => {
+                    st.companion.pose = WalkPose::Idle;
+                    st.companion.cycle = 1;
+                    st.companion.pose_left = 1.75;
+                }
+                "bubble-offline" | "bubble-wifi" => {
+                    st.net.online = false;
+                    st.net.wireless = false;
+                    if name == "bubble-wifi" {
+                        observe_at(st, true, at);
+                        st.net.online = true;
+                        st.net.wireless = true;
+                    }
+                }
+                "bubble-bluetooth" => {
+                    let mut next = st.net.clone();
+                    next.devices.first_mut()?.connected = false;
+                    st.companion.bluetooth_changed(&st.net, &next);
+                    st.net = next;
+                }
+                "bubble-headphones" => {
+                    let next = st.sound.clone();
+                    st.sound.device = "b".into();
+                    views::companion::audio_changed(st, "b", &next, true);
+                    st.sound = next;
+                }
+                "bubble-welcome" | "menu-return" => {
+                    let now = os::util::now();
+                    activity_sample(st, false, now - 3600, 0);
+                    activity_sample(st, true, now, 0);
+                }
+                "bubble-mic" => st.in_use.microphone.push("Demo".into()),
+                "bubble-pet" => st.companion.pet(st.cfg.companion.walk),
+                "bubble-photo" => st.shot = Some(Shot { id: 1, until: at + Duration::from_secs(5), away: false }),
+                "bubble-rain" => st.weather.as_mut()?.sky = Sky::Rain,
+                "bubble-late" => st.now = 23 * 3600,
+                "bubble-paused" => st.track.as_mut()?.playing = false,
+                _ => {
+                    st.cfg.companion.wellness = true;
+                    let minutes = match name { "bubble-water" => 30, "bubble-stretch" => 60, _ => 90 };
+                    for m in 0..=minutes { activity_sample(st, true, m * 60, 0); }
+                }
+            }
+            observe_at(st, true, at);
+            if name == "menu-return" { What::Menu(Menu::Companion) } else { What::CompanionToast }
+        }
+        "menu-dances" => What::Menu(Menu::CompanionDances),
+        "menu-characters" => What::Menu(Menu::CompanionCharacters),
+        "bubble-charging" | "bubble-held" | "bubble-unplugged" | "bubble-low" | "bubble-full" | "bubble-saver-on" | "bubble-saver-off" => {
+            // Exercise the same observer as the live shell, partway through the entrance.
+            st.cfg.companion.enabled = true;
+            st.track = None;
+            st.companion.x_norm = 0.54;
+            let now = Instant::now() - Duration::from_millis(400);
+            let b = st.battery.as_mut()?;
+            b.plugged = matches!(name, "bubble-unplugged" | "bubble-full");
+            b.saver = name == "bubble-saver-off";
+            views::companion::observe_at(st, true, now);
+            let b = st.battery.as_mut()?;
+            (b.percent, b.plugged, b.charging, b.saver) = match name {
+                "bubble-charging" => (42, true, true, false),
+                "bubble-held" => (80, true, false, false),
+                "bubble-unplugged" => (65, false, false, false),
+                "bubble-low" => (15, false, false, false),
+                "bubble-full" => (100, true, false, false),
+                "bubble-saver-on" => (20, false, false, true),
+                _ => (35, false, false, false),
+            };
+            views::companion::observe_at(st, true, now);
+            What::CompanionToast
+        }
+        "courier-timer" | "courier-meeting" | "courier-download" | "courier-message" => {
+            let example = match name {
+                "courier-timer" => "pill-over",
+                "courier-meeting" => "pill-soon",
+                "courier-download" => "pill-download",
+                _ => "pill-toast",
+            };
+            pick(st, example)?;
+            if name == "courier-download" {
+                let file = &mut st.toast.as_mut()?.note;
+                file.app = smooth_core::APP.into();
+                file.title = "Footage.zip".into();
+            }
+            st.cfg.companion.delivery = smooth_core::config::NotifDelivery::PushRight;
+            for _ in 0..36 {
+                st.companion.step(0.033, &st.cfg.companion, st.toast.as_ref(), 1, 320.0, views::companion::Situation::Desktop, 0.0);
+            }
+            What::CompanionToast
+        }
         "menu-system" => What::Menu(Menu::System),
         "menu-letters" => What::Menu(Menu::Letters),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
@@ -1057,6 +1164,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                 edge.turn((edge.turn(screen).0, far + 40.0))
             }
         }
+        Some(What::CompanionToast) => (520.0, 220.0),
         Some(x) => {
             let s = views::size(st, sh, ctx, x);
             (s.0 + 80.0, s.1 + 80.0)
@@ -1096,6 +1204,15 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], open: Option<&What>, screen: 
                     glass(p, st, r, views::radius(st, what, (r.w, r.h)));
                     view(p, st, ctx, what, r, scroll);
                 }
+            }
+            Some(What::CompanionToast) => {
+                let ctx = Ctx { w: w - 30.0, h: h - 12.0, ..ctx };
+                let stage = views::companion::layout_stage(st, ctx, 0.0, ctx.w);
+                if let Some(r) = stage.banner {
+                    glass(p, st, r, 18.0);
+                    view(p, st, ctx, &What::CompanionToast, r, 0.0);
+                }
+                views::companion::draw_companion(p, st, &stage);
             }
             Some(x) => {
                 let r = rect(40.0, 40.0, w - 80.0, h - 80.0);
@@ -1271,7 +1388,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.desks.all = ["", "Work", ""].iter().enumerate().map(|(n, name)| os::desks::Desk { id: n.to_string(), name: name.to_string() }).collect();
     st.desks.shown = 1;
     st.wifi_ask = Some("Library".into());
-    st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
+    st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, source_known: true, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.displays = [(1, "DELL U2723QE"), (2, "LG ULTRAGEAR (1)"), (3, "LG ULTRAGEAR (2)")].map(|(monitor, name)| Display { monitor, key: name.into(), name: name.into() }).to_vec();
     st.bars = vec![1, 2, 3];

@@ -420,6 +420,8 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "companion.on_work",
             "companion.on_focus",
             "companion.delivery",
+            "companion.bubbles",
+            "companion.wellness",
         ],
         Page::Bar => &[
             "bar.edge",
@@ -1660,6 +1662,23 @@ fn companion(l: &mut List) {
         }
         l.section(tr("Situational behavior"));
         l.pick(
+            tr("Speech bubbles"),
+            &format!("{} · {} · {}", tr("Battery"), tr("Network"), tr("Devices")),
+            picks!(cfg.companion.bubbles, companion.bubbles;
+                tr("Off") => SpeechBubbles::Off,
+                tr("Essential") => SpeechBubbles::Essential,
+                tr("Playful") => SpeechBubbles::Playful
+            ),
+        );
+        if cfg.companion.bubbles != SpeechBubbles::Off {
+            l.toggle(
+                tr("Wellness reminders"),
+                &format!("30 {} · {} · {} · {}", tr("min"), tr("Drink water"), tr("Stretch"), tr("Rest your eyes")),
+                cfg.companion.wellness,
+                |c| c.companion.wellness ^= true,
+            );
+        }
+        l.pick(
             tr("When music plays"),
             tr("Reaction when Spotify or music audio plays"),
             picks!(cfg.companion.on_music, companion.on_music;
@@ -1707,7 +1726,7 @@ fn companion(l: &mut List) {
                 tr("Pill") => NotifDelivery::Pill
             ),
         );
-        l.button(tr("Bhangra dance"), tr("Trigger a funny Bhangra burst right on the bar"), tr("Dance now"), Act::DanceCompanion);
+        l.button(tr("Bhangra dance"), tr("Trigger a funny Bhangra burst right on the bar"), tr("Dance now"), Act::DanceCompanion(super::companion::WalkPose::Bhangra));
         l.button(tr("Test notification"), tr("Watch your companion deliver a live alert banner right now"), tr("Preview"), Act::TestCompanionToast);
     }
 }
@@ -2144,7 +2163,7 @@ fn gradient_picker(l: &mut List) {
     }
 }
 
-fn companion_name(k: CompanionKind) -> &'static str {
+pub(super) fn companion_name(k: CompanionKind) -> &'static str {
     match k {
         CompanionKind::Owl => tr("Owl"),
         CompanionKind::Cat => tr("Cat"),

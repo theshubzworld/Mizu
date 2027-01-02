@@ -921,7 +921,7 @@ impl App {
                 let at = crate::acts::At { monitor: self.screens[n].m.id, slot: Slot::Banner, from: rect(x, y, 0.0, 0.0), x, y };
                 match button {
                     Button::Left => self.act(Act::PetCompanion, at),
-                    Button::Right => self.act(Act::Open(What::Settings(Page::Companion)), at),
+                    Button::Right => self.act(Act::Open(What::Menu(Menu::Companion)), at),
                     _ => {}
                 }
                 return;
